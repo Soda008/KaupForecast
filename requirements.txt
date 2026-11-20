@@ -1,0 +1,18 @@
+# CPU-only PyTorch (keeps the Streamlit Cloud install small; no GPU there anyway)
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+streamlit>=1.50
+pandas>=2.2
+numpy>=2.0
+plotly>=6.0
+
+# Nixtla ecosystem
+statsforecast>=2.0
+mlforecast>=1.0
+neuralforecast>=3.0
+utilsforecast>=0.2
+
+# Model backends
+lightgbm>=4.0
+scikit-learn>=1.5
+torch>=2.5

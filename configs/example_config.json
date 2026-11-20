@@ -1,0 +1,22 @@
+{
+  "freq_label": "Monthly",
+  "season_length": 12,
+  "horizon": 12,
+  "n_windows": 3,
+  "stats_models": [
+    "AutoARIMA",
+    "AutoETS",
+    "SeasonalNaive"
+  ],
+  "ml_models": [
+    "LightGBM"
+  ],
+  "neural_models": [
+    "LSTM"
+  ],
+  "ml_lags": "1, 12",
+  "ml_difference": true,
+  "nn_input_size": 24,
+  "nn_max_steps": 200,
+  "rank_metric": "RMSE"
+}
