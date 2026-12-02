@@ -85,4 +85,25 @@ SAMPLE_DATASETS = {
         "value_col": "GDP",
         "description": "U.S. nominal GDP, billions of dollars (FRED series GDP).",
     },
+    "Electricity & Gas Production (monthly, 1939-2026)": {
+        "file": "FRED_electricity_gas_production_monthly.csv",
+        "date_col": "observation_date",
+        "value_col": "IPG2211A2N",
+        "description": "Industrial production index for electric & gas utilities "
+                       "(2017=100, not seasonally adjusted). FRED series IPG2211A2N.",
+    },
+    "US Retail Sales (monthly, 1992-2026)": {
+        "file": "FRED_retail_sales_monthly.csv",
+        "date_col": "observation_date",
+        "value_col": "RSXFSN",
+        "description": "Retail trade & food services sales, millions of dollars "
+                       "(not seasonally adjusted, holiday spikes). FRED series RSXFSN.",
+    },
+    "Bike Sharing Rentals (daily, 2011-2012)": {
+        "file": "UCI_bike_sharing_daily.csv",
+        "date_col": "dteday",
+        "value_col": "cnt",
+        "description": "Capital Bikeshare (Washington, D.C.) total daily rentals. "
+                       "UCI Machine Learning Repository (CC BY 4.0).",
+    },
 }
