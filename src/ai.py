@@ -5,9 +5,9 @@ AI narrative and chat assistant, powered by Claude (Anthropic API).
 - `narrative()` streams an "explain these results" write-up.
 - `chat()` streams answers about the results or forecasting in general.
 
-The API key is never in the code. It is read (by the UI) from Streamlit
-secrets (`.streamlit/secrets.toml` locally, the Secrets box on Streamlit
-Cloud) or the ANTHROPIC_API_KEY environment variable.
+The API key is never in the code. The UI passes in either the owner's key
+(`.streamlit/secrets.toml` or the ANTHROPIC_API_KEY environment variable,
+local only) or a key the visitor pasted into the AI tab for this session.
 """
 
 from collections.abc import Iterator
@@ -104,7 +104,7 @@ def _stream(api: anthropic.Anthropic, system: str, messages: list[dict], effort:
         elif final.stop_reason == "max_tokens":
             yield "\n\n_(The answer was cut off at the length limit.)_"
     except anthropic.AuthenticationError:
-        yield "**The API key was rejected.** Check `ANTHROPIC_API_KEY` in your Streamlit secrets."
+        yield "**The API key was rejected.** Check that it is correct and active in the Anthropic Console."
     except anthropic.PermissionDeniedError:
         yield "**This API key doesn't have access to the model.** Check your Anthropic Console account."
     except anthropic.RateLimitError:

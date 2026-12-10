@@ -2,8 +2,10 @@
 AI Assistant tab: an "explain these results" narrative and a chat that
 answers questions about the results or forecasting in general (Claude).
 
-The API key comes from Streamlit secrets or the ANTHROPIC_API_KEY
-environment variable; it never appears in the code or the page.
+The owner's key comes from the local .streamlit/secrets.toml or the
+ANTHROPIC_API_KEY environment variable. The deployed app deliberately has
+no key: visitors paste their own, which lives only in their browser
+session (never saved, logged or shown) and is billed to their account.
 """
 
 import os
@@ -12,16 +14,15 @@ import streamlit as st
 
 from src import ai
 
-SETUP_HELP = """**Connect Claude** (needed for the narrative and the chat):
+BYO_HELP = """**Use your own Anthropic API key** to turn on the AI narrative and chat.
 
-- **Locally:** create `.streamlit/secrets.toml` next to `app.py` containing
-  `ANTHROPIC_API_KEY = "sk-ant-..."` (this file is git-ignored; see `.streamlit/secrets.toml.example`).
-- **Streamlit Cloud:** app menu → Settings → Secrets → paste the same line.
-
-Get a key at [console.anthropic.com](https://console.anthropic.com/). Usage is billed to that account."""
+Get one at [console.anthropic.com](https://console.anthropic.com/) → API Keys. The key is kept only
+in this browser session (it's gone when you close the tab), is never saved or logged, and usage is
+billed to your Anthropic account."""
 
 
-def api_key() -> str | None:
+def owner_key() -> str | None:
+    """The key configured on this machine (secrets.toml or env var), if any."""
     try:
         key = st.secrets.get("ANTHROPIC_API_KEY")
     except Exception:  # no secrets file at all
@@ -29,11 +30,33 @@ def api_key() -> str | None:
     return key or os.environ.get("ANTHROPIC_API_KEY")
 
 
+def api_key() -> str | None:
+    return owner_key() or st.session_state.get("user_api_key") or None
+
+
+def _key_form() -> None:
+    st.info(BYO_HELP)
+    entered = st.text_input("Anthropic API key", type="password", placeholder="sk-ant-...",
+                            key="user_api_key_input")
+    if entered:
+        if not entered.strip().startswith("sk-ant-"):
+            st.error("That doesn't look like an Anthropic API key (they start with `sk-ant-`).")
+        else:
+            st.session_state.user_api_key = entered.strip()
+            st.rerun()
+
+
 def render(context: str, has_results: bool) -> None:
     key = api_key()
     if not key:
-        st.info(SETUP_HELP)
+        _key_form()
         return
+    if not owner_key():
+        c1, _ = st.columns([1, 4])
+        if c1.button("Forget my key"):
+            st.session_state.pop("user_api_key", None)
+            st.session_state.pop("user_api_key_input", None)
+            st.rerun()
     client = ai.client(key)
     st.caption(f"Powered by Claude ({ai.MODEL}). Answers are generated from the numbers in this app; "
                "double-check anything important.")

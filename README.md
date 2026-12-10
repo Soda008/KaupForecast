@@ -137,14 +137,16 @@ Run the test: `python tests/test_conformal.py`
 ### AI assistant (optional)
 
 Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and put your Anthropic API key in it
-(or set the `ANTHROPIC_API_KEY` environment variable). The file is git-ignored. Without a key, everything
-else works; the AI tab shows setup instructions.
+(or set the `ANTHROPIC_API_KEY` environment variable). The file is git-ignored. Without a configured key,
+everything else works and the AI tab asks for the visitor's own key, which stays in their browser session
+only (never saved or logged) and is billed to their account.
 
 ## Deploy on Streamlit Community Cloud
 
 1. Push this folder to a public GitHub repo (with `app.py` and `requirements.txt` at the repo root).
 2. Go to [share.streamlit.io](https://share.streamlit.io) → **Create app** → pick the repo, branch and `app.py`.
-3. Under **Advanced settings**, choose Python 3.12, and paste `ANTHROPIC_API_KEY = "sk-ant-..."` into **Secrets**.
+3. Under **Advanced settings**, choose Python 3.12. **Leave Secrets empty**: with no key on the server,
+   visitors who want the AI tab paste their own key, so nobody can spend yours.
 4. Deploy. The first build takes a few minutes (PyTorch is the big install).
 5. Keep the **Light** preset there (about 1 GB of RAM); use **Robust** on a laptop.
 
