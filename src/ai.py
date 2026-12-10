@@ -1,24 +1,25 @@
 """
-AI narrative and chat assistant, powered by Claude (Anthropic API).
+AI narrative and chat assistant. Bring your own key and model:
+Anthropic (Claude) through its SDK, or any OpenAI-compatible API
+(OpenAI, Google Gemini, OpenRouter, Groq, Mistral, Ollama, LM Studio...)
+through the OpenAI SDK with that provider's base URL.
 
 - `results_context()` turns the run's numbers into a compact text summary.
 - `narrative()` streams an "explain these results" write-up.
 - `chat()` streams answers about the results or forecasting in general.
 
-The API key is never in the code. The UI passes in either the owner's key
-(`.streamlit/secrets.toml` or the ANTHROPIC_API_KEY environment variable,
-local only) or a key the visitor pasted into the AI tab for this session.
+No key is stored anywhere: the UI passes in the key the user pasted into
+the AI tab, which lives only in their browser session.
 """
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 import anthropic
+import openai
 import pandas as pd
 
 from src.settings import MODES
-
-MODEL = "claude-opus-5-5"
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 TUTOR_SYSTEM = """You are the built-in assistant of a forecasting app that compares Nixtla models
 (statsforecast, mlforecast, neuralforecast) with rolling-origin backtests.
@@ -80,48 +81,125 @@ def results_context(summary: dict) -> str:
     return "\n\n".join(parts)
 
 
-def client(api_key: str | None) -> anthropic.Anthropic:
-    """A client from the given key, or from the environment / `ant auth login` profile."""
-    return anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
+CUSTOM = "Custom (OpenAI-compatible URL)"
+
+# provider -> (base URL for the OpenAI SDK, or None for Anthropic; suggested model; key page)
+PROVIDERS = {
+    "Anthropic (Claude)": (None, "claude-opus-5-5", "https://console.anthropic.com/settings/keys"),
+    "OpenAI": ("https://api.openai.com/v1", "", "https://platform.openai.com/api-keys"),
+    "Google Gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "",
+                      "https://aistudio.google.com/apikey"),
+    "OpenRouter (many models)": ("https://openrouter.ai/api/v1", "", "https://openrouter.ai/keys"),
+    "Groq": ("https://api.groq.com/openai/v1", "", "https://console.groq.com/keys"),
+    "Mistral": ("https://api.mistral.ai/v1", "", "https://console.mistral.ai/api-keys"),
+    CUSTOM: ("http://localhost:11434/v1", "", ""),  # default: a local Ollama server
+}
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
-def _stream(api: anthropic.Anthropic, system: str, messages: list[dict], effort: str) -> Iterator[str]:
-    """Yield text as it arrives; friendly messages instead of tracebacks."""
+@dataclass
+class Connection:
+    provider: str
+    api_key: str
+    model: str
+    base_url: str | None = None
+
+    @property
+    def is_anthropic(self) -> bool:
+        return self.provider == "Anthropic (Claude)"
+
+    def client(self):
+        if self.is_anthropic:
+            return anthropic.Anthropic(api_key=self.api_key)
+        # local servers (Ollama, LM Studio) ignore the key but the SDK requires one
+        return openai.OpenAI(api_key=self.api_key or "not-needed", base_url=self.base_url)
+
+
+def list_models(conn: Connection) -> list[str]:
+    """Model ids the key can use (empty if the provider can't list them)."""
     try:
-        with api.beta.messages.stream(
-            model=MODEL,
-            max_tokens=16000,
-            system=system,
-            messages=messages,
-            output_config={"effort": effort},
-            betas=[FALLBACK_BETA],
-            fallbacks="default",  # if Claude Opus declines, the API retries on a fallback model
-        ) as stream:
-            yield from stream.text_stream
-            final = stream.get_final_message()
-        if final.stop_reason == "refusal":
-            yield "\n\n_The model declined to answer this request._"
-        elif final.stop_reason == "max_tokens":
-            yield "\n\n_(The answer was cut off at the length limit.)_"
-    except anthropic.AuthenticationError:
-        yield "**The API key was rejected.** Check that it is correct and active in the Anthropic Console."
-    except anthropic.PermissionDeniedError:
-        yield "**This API key doesn't have access to the model.** Check your Anthropic Console account."
-    except anthropic.RateLimitError:
-        yield "**Rate limit reached.** Wait a minute and try again."
-    except anthropic.APIConnectionError:
-        yield "**Could not reach the Anthropic API.** Check your internet connection."
-    except anthropic.APIStatusError as e:
-        yield f"**API error {e.status_code}:** {e.message}"
+        ids = [m.id for m in conn.client().models.list()]
+    except Exception:
+        return []
+    return sorted(ids, key=lambda m: m.removeprefix("models/"))
 
 
-def narrative(api: anthropic.Anthropic, context: str) -> Iterator[str]:
+def _anthropic_stream(conn: Connection, system: str, messages: list[dict], effort: str) -> Iterator[str]:
+    params = dict(model=conn.model, max_tokens=16000, system=system, messages=messages)
+    api = conn.client()
+    if conn.model.startswith("claude-opus-5"):
+        # effort + server-side fallback (if Opus declines, the API retries on a fallback model)
+        stream_cm = api.beta.messages.stream(**params, output_config={"effort": effort},
+                                             betas=[FALLBACK_BETA], fallbacks="default")
+    else:
+        stream_cm = api.messages.stream(**params)
+    with stream_cm as stream:
+        yield from stream.text_stream
+        final = stream.get_final_message()
+    if final.stop_reason == "refusal":
+        yield "\n\n_The model declined to answer this request._"
+    elif final.stop_reason == "max_tokens":
+        yield "\n\n_(The answer was cut off at the length limit.)_"
+
+
+def _openai_stream(conn: Connection, system: str, messages: list[dict]) -> Iterator[str]:
+    stream = conn.client().chat.completions.create(
+        model=conn.model, stream=True,
+        messages=[{"role": "system", "content": system}, *messages],
+    )
+    finish = None
+    for chunk in stream:
+        if not chunk.choices:
+            continue
+        choice = chunk.choices[0]
+        if choice.delta and choice.delta.content:
+            yield choice.delta.content
+        finish = choice.finish_reason or finish
+    if finish == "length":
+        yield "\n\n_(The answer was cut off at the length limit.)_"
+    elif finish == "content_filter":
+        yield "\n\n_The provider's content filter stopped this answer._"
+
+
+def _detail(e) -> str:
+    """The provider's own error message, when the body has one (e.g. Gemini's 'API key not valid')."""
+    body = e.body[0] if isinstance(e.body, list) and e.body else e.body
+    if isinstance(body, dict):
+        err = body.get("error", body)
+        if isinstance(err, dict) and err.get("message"):
+            return str(err["message"])
+    return e.message
+
+
+def _stream(conn: Connection, system: str, messages: list[dict], effort: str) -> Iterator[str]:
+    """Yield text as it arrives; friendly messages instead of tracebacks."""
+    lib = anthropic if conn.is_anthropic else openai
+    try:
+        if conn.is_anthropic:
+            yield from _anthropic_stream(conn, system, messages, effort)
+        else:
+            yield from _openai_stream(conn, system, messages)
+    except lib.AuthenticationError:
+        yield f"**The API key was rejected by {conn.provider}.** Check that it is correct and active."
+    except lib.PermissionDeniedError:
+        yield f"**This key doesn't have access to `{conn.model}`.** Check your {conn.provider} account."
+    except lib.NotFoundError:
+        yield f"**Model `{conn.model}` was not found at {conn.provider}.** Pick another model."
+    except lib.RateLimitError:
+        yield "**Rate limit or quota reached.** Wait a minute, or check your plan's credits."
+    except lib.APIConnectionError:
+        yield f"**Could not reach {conn.provider}.** Check the internet connection (or the base URL)."
+    except lib.APIStatusError as e:
+        yield f"**API error {e.status_code} from {conn.provider}:** {_detail(e)}"
+
+
+def narrative(conn: Connection, context: str) -> Iterator[str]:
     system = f"{TUTOR_SYSTEM}\n\n# Current results\n\n{context}"
-    return _stream(api, system, [{"role": "user", "content": NARRATIVE_PROMPT}], effort="medium")
+    return _stream(conn, system, [{"role": "user", "content": NARRATIVE_PROMPT}], effort="medium")
 
 
-def chat(api: anthropic.Anthropic, history: list[dict], context: str | None) -> Iterator[str]:
+def chat(conn: Connection, history: list[dict], context: str | None) -> Iterator[str]:
     """`history` is [{"role": "user"|"assistant", "content": str}, ...] ending with the user's question."""
     system = TUTOR_SYSTEM + (f"\n\n# Current results\n\n{context}" if context else
                              "\n\n# Current results\n\nNo model run yet in this session.")
-    return _stream(api, system, history, effort="low")
+    return _stream(conn, system, history, effort="low")

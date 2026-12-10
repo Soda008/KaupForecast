@@ -42,7 +42,7 @@ The app is organised in tabs: **Data & EDA · Model · Run · Results · Diagnos
 - Backtest coverage of each interval type vs its promised level
 
 **Go further**
-- **AI Assistant** (Claude): an "explain these results" narrative and a chat about the results or forecasting in general
+- **AI Assistant** (bring your own key: Claude, OpenAI, Gemini, OpenRouter, Groq, Mistral or any OpenAI-compatible endpoint such as Ollama): an "explain these results" narrative and a chat about the results or forecasting in general
 - **Printable report** in PDF (default), HTML, Word or Markdown, with the sections you choose
 - **Light / Robust presets**: light defaults that fit Streamlit Cloud, robust settings for a laptop
 - Save / reload every setting (including your models) as JSON
@@ -67,8 +67,6 @@ use the same idea. The Learn tab explains it in more detail.
 Final_Project/
 ├── app.py                    # Streamlit entry point: sidebar + tabs
 ├── requirements.txt
-├── .streamlit/
-│   └── secrets.toml.example  # copy to secrets.toml for the AI assistant (git-ignored)
 ├── configs/                  # example saved settings (JSON)
 ├── data/                     # real sample datasets (CSV) + SOURCES.md
 ├── tests/
@@ -93,7 +91,7 @@ Final_Project/
 │   ├── report_figures.py     # matplotlib figures (report)
 │   ├── report.py             # PDF / HTML / Word / Markdown report
 │   ├── codegen.py            # "Show me the code"
-│   ├── ai.py                 # Claude narrative + chat
+│   ├── ai.py                 # AI narrative + chat (Anthropic SDK, or OpenAI SDK for compatible providers)
 │   └── config_io.py          # save/load JSON settings with validation
 └── ui/                       # one module per tab, plus shared state/sidebar/summary
 ```
@@ -136,17 +134,17 @@ Run the test: `python tests/test_conformal.py`
 
 ### AI assistant (optional)
 
-Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and put your Anthropic API key in it
-(or set the `ANTHROPIC_API_KEY` environment variable). The file is git-ignored. Without a configured key,
-everything else works and the AI tab asks for the visitor's own key, which stays in their browser session
-only (never saved or logged) and is billed to their account.
+No key is stored in the app or on the server. In the **AI Assistant** tab, pick a provider, paste your
+API key, click **Connect**, then choose a model from the list your key can use. The key stays only in your
+browser session (never saved or logged) until you click **Forget key** or close the tab, and usage is
+billed to your account with that provider. Everything else in the app works without a key.
 
 ## Deploy on Streamlit Community Cloud
 
 1. Push this folder to a public GitHub repo (with `app.py` and `requirements.txt` at the repo root).
 2. Go to [share.streamlit.io](https://share.streamlit.io) → **Create app** → pick the repo, branch and `app.py`.
-3. Under **Advanced settings**, choose Python 3.12. **Leave Secrets empty**: with no key on the server,
-   visitors who want the AI tab paste their own key, so nobody can spend yours.
+3. Under **Advanced settings**, choose Python 3.12. No secrets are needed: each person pastes their own
+   AI key in the AI tab, so nobody can spend yours.
 4. Deploy. The first build takes a few minutes (PyTorch is the big install).
 5. Keep the **Light** preset there (about 1 GB of RAM); use **Robust** on a laptop.
 

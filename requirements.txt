@@ -23,8 +23,9 @@ optuna>=4.0          # search backend for the Auto* neural models
 statsmodels>=0.14
 scipy>=1.11
 
-# AI assistant (Claude)
+# AI assistant (bring your own key: Claude or any OpenAI-compatible provider)
 anthropic>=1.0
+openai>=1.0          # OpenAI, Gemini, OpenRouter, Groq, Mistral, Ollama… (OpenAI-compatible APIs)
 
 # Printable report
 fpdf2>=2.8

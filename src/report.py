@@ -263,7 +263,8 @@ def build_blocks(content: dict, sections: list[str]) -> list:
     if "narrative" in sections and content.get("narrative"):
         add(("h2", "AI narrative"))
         add(("md", content["narrative"]))
-        add(("p", "Written by Claude (Anthropic) from the numbers above. Check it against the tables."))
+        add(("p", f"Written by {content.get('narrative_by') or 'an AI model'} from the numbers above. "
+                    "Check it against the tables."))
     if "notes" in sections and content.get("notes"):
         add(("h2", "Notes"))
         add(("md", "\n".join(f"- {n}" for n in content["notes"])))

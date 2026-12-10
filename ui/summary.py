@@ -1,6 +1,6 @@
 """
 Text summaries of the data, settings and results, shared by the AI
-assistant (as context for Claude) and the printable report.
+assistant (as context for the AI model) and the printable report.
 """
 
 import pandas as pd

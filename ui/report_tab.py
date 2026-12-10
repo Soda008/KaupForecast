@@ -20,6 +20,7 @@ def _content(results: dict, df, dataset: dict, config: dict, models: list[dict],
         "settings_text": summary.settings_text(config, models),
         "models_table": summary.models_table(models),
         "narrative": st.session_state.get("narrative"),
+        "narrative_by": st.session_state.get("narrative_by"),
         "notes": list(notes) + [f"{k}: {v}" for k, v in (results or {}).get("errors", {}).items()],
     }
     if not results:
