@@ -1,18 +1,24 @@
 """
-One module per Nixtla library. Every module exposes the same three functions:
+One module per Nixtla library. Every module exposes the same interface:
 
-    build_models(config)   -> model objects
-    backtest(df, config)   -> cross-validation dataframe
-    forecast(df, config)   -> future forecast dataframe
+    CATALOG                                   {model name: ModelInfo}
+    backtest(df, specs, config, mode, ctx)    -> long backtest dataframe (or None)
+    forecast(df, specs, config, mode, ctx)    -> long future forecast dataframe (or None)
 
-LIBRARIES maps a display name to (module, config key holding its model list),
-so the pipeline can loop over libraries without caring which one it is.
+A "spec" is one model the user added: {"model": "LightGBM", "alias": "LGBM_deep",
+"params": {...}}. The same model can be added many times under different aliases.
 """
 
 from src.models import ml_models, neural_models, stats_models
 
 LIBRARIES = {
-    "statsforecast": (stats_models, "stats_models"),
-    "mlforecast": (ml_models, "ml_models"),
-    "neuralforecast": (neural_models, "neural_models"),
+    "statsforecast": stats_models,
+    "mlforecast": ml_models,
+    "neuralforecast": neural_models,
 }
+
+CATALOG = {name: info for module in LIBRARIES.values() for name, info in module.CATALOG.items()}
+
+
+def library_of(model_name: str) -> str:
+    return CATALOG[model_name].library

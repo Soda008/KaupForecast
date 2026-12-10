@@ -17,3 +17,9 @@ All datasets here are real, publicly available data (no synthetic data).
 - Bike sharing file is `day.csv` from the UCI zip, downloaded 2026-12-02, unmodified. License: CC BY 4.0. Citation required:
 
   > Fanaee-T, Hadi, and Gama, Joao, "Event labeling combining ensemble detectors and background knowledge", *Progress in Artificial Intelligence* (2013): pp. 1-15, Springer. doi:10.1007/s13748-013-0040-3
+
+## Many-series sample
+
+"Bike Sharing: casual vs registered" is the same `UCI_bike_sharing_daily.csv`, reshaped in the app (not a new file)
+into two series: `casual` and `registered` daily rentals. The weather/calendar columns are kept as optional
+exogenous features; `cnt` is dropped because it equals casual + registered and would leak the target.

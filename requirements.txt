@@ -14,5 +14,21 @@ utilsforecast>=0.2
 
 # Model backends
 lightgbm>=4.0
+xgboost>=2.0
 scikit-learn>=1.5
 torch>=2.5
+optuna>=4.0          # search backend for the Auto* neural models
+
+# EDA / diagnostics
+statsmodels>=0.14
+scipy>=1.11
+
+# AI assistant (Claude)
+anthropic>=1.0
+
+# Printable report
+fpdf2>=2.8
+python-docx>=1.1
+matplotlib>=3.8
+markdown>=3.5
+tabulate>=0.9

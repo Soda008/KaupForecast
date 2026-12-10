@@ -1,6 +1,6 @@
 """
 Data loading: read a CSV (uploaded or sample) into a raw pandas DataFrame and
-guess which columns hold the dates and the values.
+guess which columns hold the dates, the values and (optionally) series ids.
 
 Nothing here reshapes the data for modeling; that is preprocessing.py's job.
 """
@@ -38,11 +38,20 @@ def read_csv(file) -> pd.DataFrame:
 
 
 def load_sample(name: str) -> tuple[pd.DataFrame, dict]:
-    """Load one of the bundled sample datasets. Returns (raw dataframe, metadata)."""
+    """
+    Load one of the bundled sample datasets. Returns (raw dataframe, metadata).
+    Panel samples are reshaped from wide (one column per series) to long.
+    """
     if name not in SAMPLE_DATASETS:
         raise DataError(f"Unknown sample dataset: {name}")
-    meta = SAMPLE_DATASETS[name]
-    return read_csv(DATA_DIR / meta["file"]), meta
+    meta = dict(SAMPLE_DATASETS[name])
+    raw = read_csv(DATA_DIR / meta["file"])
+    melt = meta.get("melt")
+    if melt:
+        raw = raw.melt(id_vars=[meta["date_col"], *melt.get("keep", [])], value_vars=melt["value_vars"],
+                       var_name=melt["id_name"], value_name=melt["value_name"])
+        meta["value_col"], meta["id_col"] = melt["value_name"], melt["id_name"]
+    return raw, meta
 
 
 def _date_parse_rate(series: pd.Series) -> float:
@@ -69,3 +78,18 @@ def guess_value_column(df: pd.DataFrame, exclude: str | None = None) -> str | No
         if col != exclude and pd.api.types.is_numeric_dtype(df[col]):
             return col
     return None
+
+
+def guess_id_column(df: pd.DataFrame, exclude: tuple = ()) -> str | None:
+    """A text column with a handful of repeated values looks like a series id (e.g. 'team')."""
+    for col in df.columns:
+        if col in exclude or pd.api.types.is_numeric_dtype(df[col]):
+            continue
+        n = df[col].nunique()
+        if 1 < n <= max(2, len(df) // 10):
+            return col
+    return None
+
+
+def numeric_columns(df: pd.DataFrame, exclude: tuple = ()) -> list[str]:
+    return [c for c in df.columns if c not in exclude and pd.api.types.is_numeric_dtype(df[c])]

@@ -1,86 +1,125 @@
-# Nixtla Forecasting App
+# KaupForecast: Nixtla Forecasting App
 
 A Streamlit app that compares forecasting models from all three Nixtla libraries
-(**statsforecast**, **mlforecast**, **neuralforecast**) on any single time series,
-using rolling-window backtests to rank them.
+(**statsforecast**, **mlforecast**, **neuralforecast**) on one series or many, using
+rolling-origin backtests, three horizon strategies, prediction intervals and an AI explanation.
 
 **Live app:** _add your Streamlit Cloud link here_
 
 ## Features
 
-- Load a bundled real dataset or upload your own CSV (any date column + numeric column)
-- Automatic frequency detection (hourly → yearly), with manual override; data is resampled to the chosen frequency
-- Configurable forecast horizon, season length and number of backtest windows
-- 7 models across 3 libraries:
-  | Library | Models |
-  |---|---|
-  | statsforecast | AutoARIMA, AutoETS, SeasonalNaive |
-  | mlforecast | LightGBM, RandomForest |
-  | neuralforecast | LSTM, MLP |
-- Rolling cross-validation with each library's built-in `cross_validation`
-- Metrics: RMSE, MAE, MAPE, sMAPE, averaged over windows, with a ranked leaderboard
-- Plots: actual vs backtest forecast for each model, top-3 comparison, future forecast
-- Save / reload model settings as a JSON config file
-- Clear error messages for bad files, non-time-series data, too-short series, bad settings
+The app is organised in tabs: **Data & EDA · Model · Run · Results · Diagnostics · AI Assistant · Report · Learn**.
+
+**Understand the data**
+- Bundled real datasets or your own CSV; optional series-id column for **many series** (one global ML/neural model)
+- Automatic frequency detection with manual override; data resampled to a regular grid
+- STL decomposition with trend/seasonality strength, seasonal plot, ACF/PACF
+- ADF and KPSS tests with a plain-language verdict
+- **Transformations** (log, log1p, Box-Cox, first and seasonal differencing, network scalers) with a before/after view,
+  undone automatically on every forecast
+
+**Control the model**
+- 50 models: 22 statsforecast, 12 mlforecast, 16 neuralforecast (including Auto* models with optuna search)
+- **Every hyperparameter** of every model is editable, and the same model can be added many times under
+  **custom aliases** (e.g. `LGBM_shallow` vs `LGBM_deep`, `ARIMA_011_011` next to `AutoARIMA`)
+- Picking a model shows a link to its **documentation page** on nixtlaverse.nixtla.io
+- **Features** for ML models: lags, rolling/expanding/EWM lag transforms, calendar features, and
+  **exogenous columns** from your file (shifted by at least the horizon so their future is known)
+- **Show me the code**: Python that reproduces the current settings, ready for a notebook
+
+**Evaluate honestly**
+- Pick any of the **three horizon strategies** (handout cheat sheet): one step, multi-step (recursive),
+  multi-output (direct)
+- Rolling-origin cross-validation from 1 to 50 windows, adjustable step, refit or not
+- Metrics: RMSE, MAE, MAPE, sMAPE, **MASE**; leaderboard with the spread across folds and a
+  **seasonal naive benchmark** that is always on the board
+- Residual diagnostics: residual plot, histogram, ACF, Ljung-Box test
+- **Network variability**: train each network with several seeds; median forecast plus the seed range
+
+**Show the uncertainty**
+- **Model-based intervals** (statsforecast `level=`, networks with `MQLoss`/`DistributionLoss`) and
+  **conformal intervals** for every model, **overlaid** on the same chart (filled band vs dashed lines)
+- Backtest coverage of each interval type vs its promised level
+
+**Go further**
+- **AI Assistant** (Claude): an "explain these results" narrative and a chat about the results or forecasting in general
+- **Printable report** in PDF (default), HTML, Word or Markdown, with the sections you choose
+- **Light / Robust presets**: light defaults that fit Streamlit Cloud, robust settings for a laptop
+- Save / reload every setting (including your models) as JSON
+
+## How conformal intervals work (and how mlforecast does it)
+
+mlforecast's `PredictionIntervals(n_windows, h)` runs its own backtest (`refit=False`), stores the absolute
+error |y - ŷ| for every window and step ahead, and at prediction time builds the interval for step *k* from the
+*n* errors at step *k* (`conformal_distribution`: quantiles of ŷ ± errors; `conformal_error`: ŷ ± the error
+quantile). See the [mlforecast guide](https://nixtlaverse.nixtla.io/mlforecast/docs/how-to-guides/prediction_intervals.html).
+
+This app applies exactly that recipe to the backtest it already ran, for every library and strategy, in the
+original units. `tests/test_conformal.py` checks it reproduces mlforecast's numbers exactly. Backtest coverage
+is scored leave-one-window-out, so a window's interval never uses its own error. statsforecast
+([ConformalIntervals](https://nixtlaverse.nixtla.io/statsforecast/docs/tutorials/conformalprediction.html)) and
+neuralforecast ([uncertainty](https://nixtlaverse.nixtla.io/neuralforecast/docs/tutorials/uncertainty_quantification.html))
+use the same idea. The Learn tab explains it in more detail.
 
 ## Architecture
 
 ```
 Final_Project/
-├── app.py                  # Streamlit entry point: wires UI → pipeline → results
+├── app.py                    # Streamlit entry point: sidebar + tabs
 ├── requirements.txt
-├── configs/
-│   └── example_config.json # sample saved configuration
-├── data/                   # real sample datasets (CSV)
-├── src/                    # all logic, no Streamlit code
-│   ├── settings.py         # constants: frequencies, model lists, defaults, datasets
-│   ├── data_loader.py      # read CSV, guess date/value columns, DataError
-│   ├── preprocessing.py    # clean → Nixtla format, frequency detection/resampling, length checks
-│   ├── features.py         # mlforecast features: lags, calendar features, differencing
+├── .streamlit/
+│   └── secrets.toml.example  # copy to secrets.toml for the AI assistant (git-ignored)
+├── configs/                  # example saved settings (JSON)
+├── data/                     # real sample datasets (CSV) + SOURCES.md
+├── tests/
+│   └── test_conformal.py     # our conformal intervals == mlforecast's
+├── src/                      # all logic, no Streamlit code
+│   ├── settings.py           # constants: frequencies, strategies, presets, defaults, datasets
+│   ├── data_loader.py        # read CSV, guess date/value/id columns, DataError
+│   ├── preprocessing.py      # clean → Nixtla format, per-series resampling, length checks
+│   ├── transforms.py         # log / Box-Cox / differencing and their exact inverses
+│   ├── features.py           # mlforecast lags, lag transforms, date features, exogenous lags
 │   ├── models/
-│   │   ├── stats_models.py   # statsforecast
-│   │   ├── ml_models.py      # mlforecast
-│   │   └── neural_models.py  # neuralforecast
-│   ├── pipeline.py         # runs every library, merges results, isolates failures
-│   ├── evaluation.py       # metrics + leaderboard
-│   ├── plots.py            # Plotly figures
-│   └── config_io.py        # save/load JSON configs with validation
-└── ui/
-    ├── sidebar.py          # dataset + model configuration widgets
-    └── results.py          # data overview, leaderboard, plots, downloads
+│   │   ├── params.py         # hyperparameter descriptions (drive widgets, validation, configs)
+│   │   ├── common.py         # backtest windows per strategy, wide → long format
+│   │   ├── stats_models.py   # statsforecast catalog + strategies
+│   │   ├── ml_models.py      # mlforecast catalog + strategies
+│   │   └── neural_models.py  # neuralforecast catalog + strategies + seeds
+│   ├── pipeline.py           # transforms → every library × strategy → undo → seeds → conformal
+│   ├── intervals.py          # conformal intervals + coverage
+│   ├── evaluation.py         # metrics (incl. MASE) per fold + leaderboard
+│   ├── diagnostics.py        # STL, ACF/PACF, ADF/KPSS, Ljung-Box
+│   ├── plots.py              # Plotly figures (interactive)
+│   ├── report_figures.py     # matplotlib figures (report)
+│   ├── report.py             # PDF / HTML / Word / Markdown report
+│   ├── codegen.py            # "Show me the code"
+│   ├── ai.py                 # Claude narrative + chat
+│   └── config_io.py          # save/load JSON settings with validation
+└── ui/                       # one module per tab, plus shared state/sidebar/summary
 ```
 
 Data flow:
 
 ```
-CSV ─► data_loader ─► preprocessing ─► pipeline.run_backtest ─► evaluation ─► ui/results
-                       (unique_id,ds,y)  pipeline.run_forecast ─────────────►
+CSV ─► data_loader ─► preprocessing ─► features (exog lags) ─► transforms
+    ─► stats / ml / neural × {one step, multi-step, multi-output}   (backtest + forecast)
+    ─► undo transforms ─► combine seeds ─► conformal intervals ─► evaluation ─► tabs, AI, report
 ```
 
-Separation of concerns:
-- **Preprocessing** (`preprocessing.py`, `features.py`) only prepares data.
-- **Model training** lives in `src/models/`, one file per library. Each file exposes the same three functions,
-  `build_models(config)`, `backtest(df, config)` and `forecast(df, config)`, so if one library breaks you know exactly
-  which file to open.
-- **Forecast generation** (`pipeline.run_forecast`) refits on the full history and predicts the next `horizon` periods.
-- **UI** (`ui/`, `app.py`) only displays things; `src/` has no Streamlit imports.
+Every library module exposes the same interface (`CATALOG`, `backtest(...)`, `forecast(...)`), and returns the
+same long table (`unique_id, ds, cutoff, y, model, yhat, lo_80, hi_80, ...`), so results from any library and
+strategy can be stacked and compared. If one library fails, the others still run and the app shows a warning.
 
 ## How the Nixtla packages fit together
 
-All three libraries share the same data format, a long dataframe with columns `unique_id`, `ds`, `y`,
-and the same `cross_validation(h, n_windows, step_size)` idea. That is what makes a fair comparison possible:
-
 | | statsforecast | mlforecast | neuralforecast |
 |---|---|---|---|
-| Approach | One statistical model fitted per series | Gradient boosting / trees on engineered features | Neural networks trained on windows of the series |
-| Features | None needed (models handle trend/seasonality) | Lags, calendar features, differenced target (`features.py`) | Raw lookback window (`input_size`) |
-| Multi-step | Model-native | Recursive (predictions become lags) | Direct (outputs all `h` steps at once) |
-| Backtest refit | Refit every window | Refit every window | Trained once, then predicts every window (fast) |
-
-Backtesting uses `n_windows` non-overlapping windows (`step_size = horizon`). Each library returns
-`unique_id, ds, cutoff, y, <model columns>`; `pipeline.py` joins them on `(unique_id, ds, cutoff)`, so
-every model is scored on exactly the same points. If one library throws an error, the others still run and
-the app shows a warning.
+| Approach | One statistical model per series | Regression models on engineered features | Neural networks on windows of the series |
+| Many series | Fits one model per series | One global model | One global network |
+| One step | `cross_validation(h=1, step_size=1, refit=False)` | same | `h=1` on the model |
+| Multi-step | `forecast(h)` (native) | `predict(h)` (recursive) | `LSTM/GRU/RNN(recurrent=True)`; others: h=1 model in a loop |
+| Multi-output | not available | `fit(max_horizon=h)`: h models | `h=H`: 1 network, h outputs |
+| Intervals | native `level=` + conformal | conformal only | probabilistic loss + conformal |
 
 ## Run locally
 
@@ -93,16 +132,25 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+Run the test: `python tests/test_conformal.py`
+
+### AI assistant (optional)
+
+Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and put your Anthropic API key in it
+(or set the `ANTHROPIC_API_KEY` environment variable). The file is git-ignored. Without a key, everything
+else works; the AI tab shows setup instructions.
+
 ## Deploy on Streamlit Community Cloud
 
 1. Push this folder to a public GitHub repo (with `app.py` and `requirements.txt` at the repo root).
 2. Go to [share.streamlit.io](https://share.streamlit.io) → **Create app** → pick the repo, branch and `app.py`.
-3. Under **Advanced settings**, choose Python 3.12.
+3. Under **Advanced settings**, choose Python 3.12, and paste `ANTHROPIC_API_KEY = "sk-ant-..."` into **Secrets**.
 4. Deploy. The first build takes a few minutes (PyTorch is the big install).
+5. Keep the **Light** preset there (about 1 GB of RAM); use **Robust** on a laptop.
 
 ## CSV format
 
-Any CSV with one date column and one numeric column works, e.g.:
+One date column and one numeric column; optionally a series-id column and extra numeric columns:
 
 ```
 Month,Passengers
@@ -115,7 +163,6 @@ interpolated (the app tells you when it does this).
 
 ## Sample data
 
-Bundled datasets (all real, copied from the course repository's `data/` folder):
-- `airline_passengers.csv`: Box & Jenkins monthly international airline passengers, 1949–1960
-- `HospitalityEmployees.csv`: monthly leisure & hospitality employees (thousands), 1990–2018
-- `US_gdp.csv`: U.S. nominal GDP, quarterly (FRED series `GDP`)
+All real data (see `data/SOURCES.md`): airline passengers, hospitality employees, US GDP, electricity & gas
+production, US retail sales, daily bike sharing (with weather columns), and the bike-sharing file reshaped into
+two series (casual vs registered riders) for many-series forecasting.

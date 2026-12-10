@@ -5,3 +5,17 @@ venv/
 lightning_logs/
 .ipynb_checkpoints/
 .DS_Store
+.pytest_cache/
+
+# Secrets: never commit API keys
+.streamlit/secrets.toml
+.env
+.env.*
+*.key
+*.pem
+secrets.json
+credentials.json
+
+# Run artifacts
+optuna*.db
+checkpoints/

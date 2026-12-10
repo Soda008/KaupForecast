@@ -1,0 +1,137 @@
+{
+  "preset": "Light",
+  "freq_label": "Monthly",
+  "season_length": 12,
+  "horizon": 12,
+  "n_windows": 3,
+  "step_size": 0,
+  "refit": true,
+  "modes": [
+    "one_step",
+    "multi_step",
+    "multi_output"
+  ],
+  "levels": [
+    80,
+    95
+  ],
+  "model_intervals": true,
+  "conformal_intervals": true,
+  "conformal_method": "distribution",
+  "transform": "log",
+  "boxcox_auto": true,
+  "boxcox_lambda": 0.5,
+  "diff_first": false,
+  "diff_seasonal": false,
+  "nn_local_scaler": "none",
+  "ml_lags": "1, 12",
+  "ml_lag_transforms": [
+    "rolling_mean"
+  ],
+  "ml_lt_lag": 1,
+  "ml_lt_windows": "3, 12",
+  "ml_ewm_alpha": 0.5,
+  "ml_date_features": [
+    "month"
+  ],
+  "exog_cols": [],
+  "exog_lag": 0,
+  "include_benchmark": true,
+  "n_seeds": 3,
+  "rank_metric": "RMSE",
+  "models": [
+    {
+      "model": "AutoARIMA",
+      "alias": "AutoARIMA",
+      "params": {
+        "season_length": 0,
+        "max_p": 5,
+        "max_q": 5,
+        "max_P": 2,
+        "max_Q": 2,
+        "max_d": 2,
+        "max_D": 1,
+        "ic": "aicc",
+        "stepwise": true,
+        "seasonal": true
+      }
+    },
+    {
+      "model": "ARIMA",
+      "alias": "ARIMA_011_011",
+      "params": {
+        "season_length": 0,
+        "p": 0,
+        "d": 1,
+        "q": 1,
+        "P": 0,
+        "D": 1,
+        "Q": 1,
+        "include_mean": true,
+        "include_drift": false
+      }
+    },
+    {
+      "model": "LightGBM",
+      "alias": "LGBM_shallow",
+      "params": {
+        "n_estimators": 100,
+        "learning_rate": 0.05,
+        "num_leaves": 8,
+        "max_depth": 0,
+        "min_child_samples": 5,
+        "subsample": 1.0,
+        "subsample_freq": 0,
+        "colsample_bytree": 1.0,
+        "reg_lambda": 0.0
+      }
+    },
+    {
+      "model": "LightGBM",
+      "alias": "LGBM_deep",
+      "params": {
+        "n_estimators": 400,
+        "learning_rate": 0.05,
+        "num_leaves": 64,
+        "max_depth": 0,
+        "min_child_samples": 5,
+        "subsample": 1.0,
+        "subsample_freq": 0,
+        "colsample_bytree": 1.0,
+        "reg_lambda": 0.0
+      }
+    },
+    {
+      "model": "MLP",
+      "alias": "MLP",
+      "params": {
+        "input_size": 0,
+        "max_steps": 200,
+        "learning_rate": 0.001,
+        "batch_size": 32,
+        "windows_batch_size": 256,
+        "scaler_type": "standard",
+        "loss": "MAE",
+        "early_stop_patience_steps": -1,
+        "hidden_size": 128,
+        "num_layers": 2
+      }
+    },
+    {
+      "model": "NHITS",
+      "alias": "NHITS_quantiles",
+      "params": {
+        "input_size": 0,
+        "max_steps": 200,
+        "learning_rate": 0.001,
+        "batch_size": 32,
+        "windows_batch_size": 256,
+        "scaler_type": "standard",
+        "loss": "MQLoss (intervals)",
+        "early_stop_patience_steps": -1,
+        "dropout_prob_theta": 0.0,
+        "pooling_mode": "MaxPool1d"
+      }
+    }
+  ]
+}
