@@ -15,6 +15,11 @@ CONFIG = {
 ZOOM_HINT = "Tip: drag a box over any chart to zoom in; double-click to zoom back out."
 
 
+def show_static(fig, where=st) -> None:
+    """A small chart that isn't interactive (e.g. the start-screen previews)."""
+    where.plotly_chart(fig, width="stretch", theme=None, config={"staticPlot": True})
+
+
 def show(fig, where=st) -> None:
     """Draw `fig` in `where` (st, a column or a container)."""
     where.plotly_chart(fig, width="stretch", theme=None, config=CONFIG)

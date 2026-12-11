@@ -65,7 +65,7 @@ use the same idea. The Learn tab explains it in more detail.
 
 ```
 Final_Project/
-├── app.py                    # Streamlit entry point: sidebar + tabs
+├── app.py                    # Streamlit entry point: start screen or top bar + tabs
 ├── requirements.txt
 ├── configs/                  # example saved settings (JSON)
 ├── data/                     # real sample datasets (CSV) + SOURCES.md
@@ -93,7 +93,7 @@ Final_Project/
 │   ├── codegen.py            # "Show me the code"
 │   ├── ai.py                 # AI narrative + chat (Anthropic SDK, or OpenAI SDK for compatible providers)
 │   └── config_io.py          # save/load JSON settings with validation
-└── ui/                       # one module per tab, plus shared state/sidebar/summary
+└── ui/                       # one module per tab, plus start screen, top bar, theme (brand), state, summary
 ```
 
 Data flow:
@@ -158,7 +158,7 @@ Month,Passengers
 1949-02,118
 ```
 
-The app guesses the columns; you can change them in the sidebar. Duplicate dates are averaged and gaps are
+The app guesses the columns; you can change them under **🧩 Columns** in the bar above the tabs. Duplicate dates are averaged and gaps are
 interpolated (the app tells you when it does this).
 
 ## Sample data

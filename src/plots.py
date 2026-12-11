@@ -124,6 +124,17 @@ def _add_intervals(fig, part, clr, label, bands, levels, show_seeds, show=True):
               f"{label}-seed", show=show, outline=_rgba(clr, 0.6))
 
 
+def sparkline(dates: pd.Series, values: pd.Series) -> go.Figure:
+    """A tiny axis-free line of the whole series, for the start-screen cards."""
+    fig = go.Figure(go.Scatter(x=dates, y=values, mode="lines", line=dict(color=actual_color(), width=1.5),
+                               hoverinfo="skip"))
+    fig.update_layout(height=90, margin=dict(l=0, r=0, t=4, b=4), showlegend=False)
+    style(fig)
+    fig.update_xaxes(visible=False)
+    fig.update_yaxes(visible=False)
+    return fig
+
+
 def history_figure(df: pd.DataFrame, title: str = "Time series") -> go.Figure:
     fig = go.Figure()
     for i, (uid, part) in enumerate(df.groupby(ID_COL)):

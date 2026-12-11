@@ -23,7 +23,7 @@ from pathlib import Path
 import streamlit as st
 
 from src import plots
-from ui import quotes
+from ui import data_source, quotes
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 FEHU = ASSETS / "fehu.png"
@@ -34,7 +34,8 @@ QUOTE_SECONDS = 30
 # every kind of Streamlit button, incl. downloads, form submits and the file uploader's "Browse files"
 BUTTONS = ('[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-secondary"], '
            '[data-testid="stBaseButton-tertiary"], [data-testid="stBaseButton-primaryFormSubmit"], '
-           '[data-testid="stBaseButton-secondaryFormSubmit"], [data-testid="stFileUploaderDropzone"] button')
+           '[data-testid="stBaseButton-secondaryFormSubmit"], [data-testid="stFileUploaderDropzone"] button, '
+           '[data-testid="stPopoverButton"]')
 
 
 @cache
@@ -135,11 +136,10 @@ div[data-baseweb="tab-highlight"] {{ background-color: var(--kf-accent) !importa
 
 
 def apply() -> None:
-    """Theme CSS, sidebar logo and (once per visit) the splash screen."""
+    """Theme CSS and (once per visit, first-timers only) the splash screen."""
     plots.set_colorblind(colorblind())
     st.markdown(_css(NEON), unsafe_allow_html=True)
-    st.logo(str(ICON), size="large")
-    if not st.session_state.get("_splashed"):
+    if not st.session_state.get("_splashed") and not data_source.returning():
         st.session_state._splashed = True
         st.markdown(f'<div class="kf-splash">{_img(220)}<span>KAUPFORECAST</span></div>', unsafe_allow_html=True)
 

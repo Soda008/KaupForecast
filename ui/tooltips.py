@@ -4,9 +4,14 @@ the forecast. Widgets pass `help=TIPS["..."]`.
 """
 
 TIPS = {
-    # sidebar
-    "data_source": "Pick a built-in real dataset to practice on, or upload your own time series as a CSV.",
-    "dataset": "Chooses which real time series to forecast.",
+    # start screen + top bar
+    "pick_sample": "Opens the app with this real time series loaded, ready to forecast.",
+    "upload": "Loads your own time series from a CSV so you can forecast it.",
+    "returning": "Skips the start screen and step-by-step hints; remembered in this page's link, so bookmark it.",
+    "dataset": "Chooses which time series to forecast.",
+    "columns": "Sets which columns hold the dates and values, and how often the data is recorded.",
+    "save_popover": "Saves or loads a complete forecast setup as a file.",
+    "settings": "Accessibility and navigation options for the app.",
     "raw_preview": "Shows the file's first rows so you can check the dates and values before forecasting.",
     "save_settings": "Downloads every setting and model so you can rerun this exact forecast later.",
     "load_settings": "Restores a saved forecast setup (settings and models) from a JSON file.",

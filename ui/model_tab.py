@@ -100,7 +100,7 @@ def _ml_features() -> None:
         c[0].text_input("Lags", key="ml_lags", help="Comma-separated, e.g. 1, 2, 12: y[t-1], y[t-2], y[t-12].")
         c[1].multiselect("Calendar (date) features", ML_DATE_FEATURES, key="ml_date_features")
         c[2].number_input("Exogenous lag (0 = horizon)", min_value=0, max_value=1000, key="exog_lag",
-                          help="How far exogenous columns (chosen in the sidebar) are shifted. "
+                          help="How far exogenous columns (chosen under 🧩 Columns) are shifted. "
                                "Must be at least the horizon so their future values are known.")
         c = st.columns(4)
         c[0].multiselect("Lag transforms", list(ML_LAG_TRANSFORMS), key="ml_lag_transforms",

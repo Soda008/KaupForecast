@@ -4,7 +4,7 @@ KaupForecast: Nixtla forecasting app (Streamlit entry point).
 Run locally:  streamlit run app.py
 
 This file only wires the pieces together:
-    sidebar (data) -> preprocessing -> tabs:
+    start screen (first visit) or top bar (data) -> preprocessing -> tabs:
     Data & EDA · Model · Run · Results · Diagnostics · AI Assistant · Report · Learn
 All modeling logic lives in src/; every tab is one module in ui/.
 """
@@ -23,13 +23,14 @@ if __name__ == "__main__" and not st.runtime.exists():
 
 from src import ai, preprocessing  # noqa: E402
 from src.data_loader import DataError  # noqa: E402
-from ui import (assistant_tab, brand, diagnostics_tab, eda_tab, learn_tab, model_tab,  # noqa: E402
-                report_tab, results_tab, run_tab, sidebar, state, summary)
+from ui import (assistant_tab, brand, data_source, diagnostics_tab, eda_tab, learn_tab,  # noqa: E402
+                model_tab, report_tab, results_tab, run_tab, start_screen, state, summary, topbar)
 from ui.tooltips import TIPS  # noqa: E402
 
 warnings.filterwarnings("ignore")  # library deprecation chatter clutters the console
 
-st.set_page_config(page_title="KaupForecast", page_icon=str(brand.ICON), layout="wide")
+st.set_page_config(page_title="KaupForecast", page_icon=str(brand.ICON), layout="wide",
+                   initial_sidebar_state="collapsed")
 
 TABS = ["📊 Data & EDA", "⚙️ Model", "▶️ Run", "🏆 Results", "🩺 Diagnostics", "🤖 AI Assistant",
         "🖨️ Report", "📚 Learn"]
@@ -49,7 +50,7 @@ def prepare(raw, date_col, value_col, id_col, exog_cols, freq_label):
 def load_data(dataset: dict | None, panel):
     """
     Clean the data, auto-select its frequency (before the frequency widget is
-    drawn), draw the frequency widgets (in the sidebar's step 2), then resample.
+    drawn), draw the frequency widgets (in the Columns pop-out), then resample.
     """
     if dataset is None:
         return None, []
@@ -58,12 +59,12 @@ def load_data(dataset: dict | None, panel):
     try:
         _, _, inferred = prepare(*args, None)
     except DataError as e:
-        sidebar.frequency_section(panel)
+        topbar.frequency_section(panel)
         st.error(f"Data problem: {e}")
         return None, []
     signature = f"{dataset['name']}|{dataset['date_col']}|{dataset['value_col']}|{dataset['id_col']}"
     state.sync_with_data(signature, inferred)
-    sidebar.frequency_section(panel)
+    topbar.frequency_section(panel)
     try:
         df, notes, _ = prepare(*args, st.session_state.freq_label)
         return df, notes
@@ -80,10 +81,16 @@ def main() -> None:
                "(**neuralforecast**) models with honest rolling-origin backtests, three horizon strategies, "
                "prediction intervals and an AI explanation.")
 
-    dataset, panel = sidebar.data_section()
+    if data_source.chosen() is None:
+        if not data_source.returning():
+            start_screen.render()
+            return
+        data_source.choose_sample(data_source.FIRST_SAMPLE)
+    bar = topbar.render()
+    dataset, panel = bar["dataset"], bar["columns"]
     df, notes = load_data(dataset, panel)
     if dataset is not None:
-        sidebar.raw_preview(dataset["raw"], panel)
+        topbar.raw_preview(dataset["raw"], panel)
 
     tabs = st.tabs(TABS)
     # The Model tab's widgets must exist before the config is read, so it is drawn first.
@@ -100,7 +107,7 @@ def main() -> None:
     eda = {}
     with tabs[0]:
         if df is None:
-            st.info("Choose a sample dataset or upload a CSV in the sidebar (a date column and a numeric column; "
+            st.info("Choose a dataset or upload a CSV in the bar above (a date column and a numeric column; "
                     "optionally a series-id column for many series).")
         else:
             eda = eda_tab.render(df, notes, config)
@@ -159,11 +166,8 @@ def main() -> None:
     with tabs[7]:
         learn_tab.render()
 
-    # Sidebar steps 3+ come last so they reflect a run that just finished.
-    if df is not None:
-        sidebar.next_step_hint(bool(st.session_state.get("results")))
-        sidebar.config_file_section(state.current_config(), models)
-    sidebar.settings_section()
+    # Last, so the saved settings and the hint reflect a run that just finished.
+    topbar.finish(bar, state.current_config(), models, df is not None, bool(st.session_state.get("results")))
 
 
 main()
