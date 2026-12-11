@@ -18,7 +18,7 @@ def render() -> None:
     head, switch = st.columns([4, 1.3], vertical_alignment="bottom")
     head.subheader("Pick a dataset to forecast")
     switch.toggle("I've been here before", key=data_source.RETURNING, bind="query-params",
-                  persist_state="session", help=TIPS["returning"])
+                  persist_state="session", on_change=data_source.returning_changed, help=TIPS["returning"])
     st.caption(f"{len(SAMPLE_DATASETS)} real datasets to practice on, or upload your own time series. You can "
                "switch data any time from the bar at the top of the app.")
 

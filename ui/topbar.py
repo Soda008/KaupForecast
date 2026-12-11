@@ -48,7 +48,7 @@ def render() -> dict:
     with c[4].popover("⚙ Settings", width="stretch", help=TIPS["settings"]):
         st.toggle("Colorblind mode", key="colorblind", help=TIPS["colorblind"])
         st.toggle("I've been here before", key=data_source.RETURNING, bind="query-params",
-                  persist_state="session", help=TIPS["returning"])
+                  persist_state="session", on_change=data_source.returning_changed, help=TIPS["returning"])
     info = st.container()
     hint = st.empty()
 

@@ -27,6 +27,12 @@ def returning() -> bool:
     return str(st.query_params.get(RETURNING, "")).lower() in ("true", "1")
 
 
+def returning_changed() -> None:
+    """Callback for the switch: turning it off goes back to the start screen."""
+    if not st.session_state.get(RETURNING):
+        st.session_state.pop(CHOICE, None)
+
+
 def chosen() -> dict | None:
     return st.session_state.get(CHOICE)
 
