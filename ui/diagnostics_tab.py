@@ -7,6 +7,7 @@ import streamlit as st
 
 from src import diagnostics, plots
 from src.settings import MODES
+from ui import charts, plain_english
 from ui.eda_tab import series_picker
 
 
@@ -38,7 +39,7 @@ def render(results: dict) -> None:
     if check is None:
         st.info("Too few backtest points for residual diagnostics. Use more windows or the one-step strategy.")
         return
-    st.plotly_chart(plots.residual_figures(check["residuals"], check["acf"]), width="stretch")
+    charts.show(plots.residual_figures(check["residuals"], check["acf"]))
     lb = check["ljung_box"]
     m = st.columns(4)
     m[0].metric("Mean residual (bias)", f"{check['mean']:,.3f}")
@@ -46,10 +47,15 @@ def render(results: dict) -> None:
     m[2].metric(f"Ljung-Box Q ({lb['lags']} lags)", "-" if lb["stat"] != lb["stat"] else f"{lb['stat']:.2f}")
     m[3].metric("Ljung-Box p-value", "-" if lb["p"] != lb["p"] else f"{lb['p']:.4f}")
     if lb["p"] != lb["p"]:  # NaN: too few residuals
-        st.info(lb["verdict"])
+        st.info(lb["verdict"], icon="ℹ️")
     elif lb["p"] >= 0.05:
-        st.success(lb["verdict"])
+        st.success(lb["verdict"], icon="✅")
     else:
-        st.warning(lb["verdict"])
+        st.warning(lb["verdict"], icon="⚠️")
     st.caption("[Ljung-Box test (statsmodels)](https://www.statsmodels.org/stable/generated/"
                "statsmodels.stats.diagnostic.acorr_ljungbox.html). A mean far from 0 means the model is biased.")
+    text = (f"Residual check for model {model} ({MODES[mode]}), series {uid}. Residual = actual minus forecast "
+            f"in the backtest. Mean residual (bias) {check['mean']:,.3f}; residual standard deviation "
+            f"{check['std']:,.3f}; Ljung-Box Q = {lb['stat']:.2f} over {lb['lags']} lags, p-value = {lb['p']:.4f}. "
+            f"Verdict: {lb['verdict']}")
+    plain_english.button("diag", "residual diagnostics of the backtest errors", text)

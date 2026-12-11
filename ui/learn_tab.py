@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from src.models import LIBRARIES
+from ui import plain_english
 
 CHEAT_SHEET = pd.DataFrame({
     "": ["One step (Ty = 1, real data)", "Multi-step (own forecasts fed back)", "Multi-output (Ty = h at once)"],
@@ -83,9 +84,12 @@ def render() -> None:
     st.caption("Multi-step vs multi-output is about what the model learned to output (Ty = 1 reused h times, "
                "or Ty = h at once), not how often it trains. Many series: statsforecast fits one model per "
                "series; mlforecast and neuralforecast train one global model.")
+    plain_english.button("learn_horizons", "the three horizon strategies (one step, multi-step, multi-output)",
+                         CHEAT_SHEET.to_markdown(index=False) + "\n\n" + TRAINED.to_markdown(index=False))
 
     st.subheader("Prediction intervals: model-based vs conformal")
     st.markdown(CONFORMAL)
+    plain_english.button("learn_intervals", "model-based vs conformal prediction intervals", CONFORMAL)
 
     st.subheader("Metrics")
     st.markdown("""

@@ -23,12 +23,13 @@ if __name__ == "__main__" and not st.runtime.exists():
 
 from src import ai, preprocessing  # noqa: E402
 from src.data_loader import DataError  # noqa: E402
-from ui import (assistant_tab, diagnostics_tab, eda_tab, learn_tab, model_tab, report_tab,  # noqa: E402
-                results_tab, run_tab, sidebar, state, summary)
+from ui import (assistant_tab, brand, diagnostics_tab, eda_tab, learn_tab, model_tab,  # noqa: E402
+                report_tab, results_tab, run_tab, sidebar, state, summary)
+from ui.tooltips import TIPS  # noqa: E402
 
 warnings.filterwarnings("ignore")  # library deprecation chatter clutters the console
 
-st.set_page_config(page_title="KaupForecast", page_icon="📈", layout="wide")
+st.set_page_config(page_title="KaupForecast", page_icon=str(brand.ICON), layout="wide")
 
 TABS = ["📊 Data & EDA", "⚙️ Model", "▶️ Run", "🏆 Results", "🩺 Diagnostics", "🤖 AI Assistant",
         "🖨️ Report", "📚 Learn"]
@@ -74,7 +75,8 @@ def load_data(dataset: dict | None):
 
 def main() -> None:
     state.init_state()
-    st.title("📈 KaupForecast")
+    brand.apply()
+    brand.header()
     st.caption("Compare statistical (**statsforecast**), machine-learning (**mlforecast**) and deep-learning "
                "(**neuralforecast**) models with honest rolling-origin backtests, three horizon strategies, "
                "prediction intervals and an AI explanation.")
@@ -90,6 +92,7 @@ def main() -> None:
         model_tab.render(dataset)
     config, models = state.current_config(), state.model_list()
     sidebar.config_file_section(config, models)
+    sidebar.settings_section()
 
     results = st.session_state.get("results")
     if results and (results["config"] != config or results["models"] != models):
@@ -114,7 +117,7 @@ def main() -> None:
             st.caption("Work: " + run_tab.work_summary(config, models))
             if problem:
                 st.error(problem)
-            elif st.button("Run backtest + forecast", type="primary"):
+            elif st.button("Run backtest + forecast", type="primary", help=TIPS["run"]):
                 fresh = run_tab.run(df, config, models)
                 if fresh is not None:
                     fresh.update(config=config, models=models, df=df)

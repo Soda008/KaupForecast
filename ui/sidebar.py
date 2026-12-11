@@ -9,6 +9,7 @@ import streamlit as st
 from src import config_io, data_loader
 from src.settings import FREQUENCIES, SAMPLE_DATASETS
 from ui import state
+from ui.tooltips import TIPS
 
 NONE = "(none: single series)"
 
@@ -20,7 +21,7 @@ def data_section() -> dict | None:
     """
     sb = st.sidebar
     sb.header("1. Data")
-    source = sb.radio("Data source", ["Sample dataset", "Upload CSV"], horizontal=True)
+    source = sb.radio("Data source", ["Sample dataset", "Upload CSV"], horizontal=True, help=TIPS["data_source"])
     try:
         if source == "Sample dataset":
             name = sb.selectbox("Dataset", list(SAMPLE_DATASETS))
@@ -83,11 +84,19 @@ def config_file_section(config: dict, models: list[dict]) -> None:
     sb.header("2. Save / load settings")
     sb.download_button("Save settings (JSON)", data=config_io.to_json(config, models),
                        file_name="forecast_config.json", mime="application/json", width="stretch",
-                       help="Includes every setting and your models (with aliases and hyperparameters).")
-    sb.file_uploader("Load settings (JSON)", type=["json"], key="config_upload", on_change=state.load_config_file)
+                       help=TIPS["save_settings"])
+    sb.file_uploader("Load settings (JSON)", type=["json"], key="config_upload", on_change=state.load_config_file,
+                     help=TIPS["load_settings"])
     message = st.session_state.pop("_config_message", None)
     if message:
         getattr(sb, message[0])(message[1])
+
+
+def settings_section() -> None:
+    """App settings (look and accessibility)."""
+    sb = st.sidebar
+    sb.header("3. Settings")
+    sb.toggle("Colorblind mode", key="colorblind", help=TIPS["colorblind"])
 
 
 def raw_preview(raw: pd.DataFrame) -> None:

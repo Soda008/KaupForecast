@@ -42,9 +42,8 @@ def forecast_png(df, fc, model, mode, uid, levels, history_points=120) -> bytes:
             ax.fill_between(part[DATE_COL], part[f"lo_{lv}"], part[f"hi_{lv}"], color=COLORS[0],
                             alpha=0.15 + 0.1 * i, lw=0, label=f"Model {lv}% interval")
         if f"conf_lo_{lv}" in part and part[f"conf_lo_{lv}"].notna().any():
-            style = "--" if i == 0 else "-."
-            ax.plot(part[DATE_COL], part[f"conf_lo_{lv}"], style, color=COLORS[1], lw=1, label=f"Conformal {lv}%")
-            ax.plot(part[DATE_COL], part[f"conf_hi_{lv}"], style, color=COLORS[1], lw=1)
+            ax.fill_between(part[DATE_COL], part[f"conf_lo_{lv}"], part[f"conf_hi_{lv}"], color=COLORS[1],
+                            alpha=0.12 + 0.08 * i, lw=0, label=f"Conformal {lv}% interval")
     ax.plot(part[DATE_COL], part["yhat"], color=COLORS[0], lw=2, marker="o", ms=2.5, label=model)
     _style(ax, f"Forecast: {model} ({MODES[mode]}), {uid}")
     ax.legend(fontsize=7, ncols=3, frameon=False, loc="upper left")

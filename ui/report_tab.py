@@ -7,7 +7,8 @@ import streamlit as st
 
 from src import report, report_figures
 from src.settings import ID_COL, MODES
-from ui import results_tab, summary
+from ui import brand, results_tab, summary
+from ui.tooltips import TIPS
 
 
 def _content(results: dict, df, dataset: dict, config: dict, models: list[dict], eda: dict, notes: list[str]) -> dict:
@@ -36,8 +37,8 @@ def _content(results: dict, df, dataset: dict, config: dict, models: list[dict],
     if table is not None:
         f_model, f_mode = summary.forecast_choice(results)
         content["forecast_png"] = report_figures.forecast_png(df, results["forecast"], f_model, f_mode, uid, config["levels"])
-        content["forecast_caption"] = (f"{f_model} ({MODES[f_mode]}). Filled band = model-based interval, "
-                                       "dashed = conformal interval.")
+        content["forecast_caption"] = (f"{f_model} ({MODES[f_mode]}). Darker shading = model-based interval, "
+                                       "paler shading = conformal interval.")
         content["forecast_table"] = table.drop(columns="model")
     content["backtest_png"] = report_figures.backtest_png(df, results["cv"], model, mode, uid)
     top = list(zip(results["leaderboard"]["model"], results["leaderboard"]["mode"]))[:8]
@@ -61,14 +62,15 @@ def render(results, df, dataset, config, models, eda, notes) -> None:
         st.info("Run the models to add the leaderboard, forecasts and diagnostics to the report.")
     if "narrative" in sections and not st.session_state.get("narrative"):
         st.caption("Tip: generate the AI narrative in the AI Assistant tab to include it.")
-    if st.button("Build report", type="primary"):
-        with st.spinner("Building the report..."):
+    if st.button("Build report", type="primary", help=TIPS["build_report"]):
+        with brand.loading("Building the report..."):
             content = _content(results, df, dataset, config, models, eda, notes)
             blocks = report.build_blocks(content, sections)
             ext, mime = report.FORMATS[fmt]
             st.session_state.report_file = (report.render(blocks, fmt, content["title"]), ext, mime)
     if st.session_state.get("report_file"):
         data, ext, mime = st.session_state.report_file
-        st.download_button(f"Download report (.{ext})", data, f"forecast_report.{ext}", mime, type="primary")
+        st.download_button(f"Download report (.{ext})", data, f"forecast_report.{ext}", mime, type="primary",
+                           help=TIPS["download_report"])
         if ext == "html":
             st.caption("Open the HTML file in a browser and use Print → Save as PDF for a print layout.")

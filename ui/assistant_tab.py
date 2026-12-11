@@ -11,6 +11,8 @@ until "Forget key" or closing the tab; usage is billed to that account.
 import streamlit as st
 
 from src import ai
+from ui import brand
+from ui.tooltips import TIPS
 
 BYO_HELP = """**Connect an AI model** to turn on the narrative and the chat. Use your own API key from
 any provider below. The key is kept only in this browser session (gone when you click **Forget key**
@@ -40,13 +42,13 @@ def _connect_form() -> None:
                                           "(http://localhost:11434/v1) or LM Studio (http://localhost:1234/v1).")
         if key_page:
             st.caption(f"Get a key: [{key_page}]({key_page})")
-        if st.form_submit_button("Connect", type="primary"):
+        if st.form_submit_button("Connect", type="primary", help=TIPS["connect"]):
             key = key.strip()
             if not key and provider != ai.CUSTOM:
                 st.error("Paste an API key first.")
                 return
             conn = ai.Connection(provider, key, "", (base_url or "").strip() or None)
-            with st.spinner("Checking which models this key can use..."):
+            with brand.loading("Checking which models this key can use..."):
                 models = ai.list_models(conn)
             st.session_state[CONN] = conn
             st.session_state[MODELS] = models
@@ -64,7 +66,7 @@ def _model_picker(conn: ai.Connection) -> None:
         else:
             conn.model = st.text_input(f"Model name ({conn.provider})", value=suggested, key="ai_model_typed",
                                        help="The provider didn't return a model list; type the model id.").strip()
-    if c2.button("Forget key", use_container_width=True):
+    if c2.button("Forget key", width="stretch", help=TIPS["forget_key"]):
         forget()
         st.rerun()
 
@@ -85,7 +87,7 @@ def render(context: str, has_results: bool) -> None:
     if not has_results:
         st.info("Run the models first (Run tab); then the assistant can explain the results.")
     else:
-        if st.button("Write the narrative", type="primary"):
+        if st.button("Write the narrative", type="primary", help=TIPS["narrative"]):
             with st.container(border=True):
                 st.session_state.narrative = st.write_stream(ai.narrative(conn, context))
                 st.session_state.narrative_by = f"{conn.model} ({conn.provider})"
@@ -106,7 +108,7 @@ def render(context: str, has_results: bool) -> None:
                 st.markdown(msg["content"])
     question = st.chat_input("Ask a question about the results or forecasting")
     c1, _ = st.columns([1, 5])
-    if c1.button("Clear chat", disabled=not history):
+    if c1.button("Clear chat", disabled=not history, help=TIPS["clear_chat"]):
         st.session_state.chat = []
         st.rerun()
     if question:

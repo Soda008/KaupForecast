@@ -9,6 +9,8 @@ import streamlit as st
 from src import diagnostics, plots, transforms
 from src.data_loader import DataError
 from src.settings import DATE_COL, ID_COL, TARGET_COL, TRANSFORMS
+from ui import charts, plain_english
+from ui.tooltips import TIPS
 
 STATSMODELS = "https://www.statsmodels.org/stable/generated/statsmodels.tsa.{}.html"
 
@@ -47,7 +49,8 @@ def render(df: pd.DataFrame, notes: list[str], config: dict) -> dict:
     c[4].metric("End", df[DATE_COL].max().strftime("%Y-%m-%d"))
     for note in notes:
         st.info(note)
-    st.plotly_chart(plots.history_figure(df), width="stretch")
+    charts.show(plots.history_figure(df))
+    st.caption(charts.ZOOM_HINT)
     with st.expander("View prepared data"):
         st.dataframe(df, width="stretch", height=250)
 
@@ -64,7 +67,7 @@ def render(df: pd.DataFrame, notes: list[str], config: dict) -> dict:
         if decomp is None:
             st.info(f"STL needs a season length of 2 or more and at least two full seasons ({2 * m + 1} periods).")
         else:
-            st.plotly_chart(plots.stl_figure(decomp, part[DATE_COL]), width="stretch")
+            charts.show(plots.stl_figure(decomp, part[DATE_COL]))
             s = diagnostics.strength(decomp)
             summary["strength"] = s
             st.caption(f"Strength of trend: **{s['trend']:.2f}**, seasonality: **{s['seasonal']:.2f}** "
@@ -72,7 +75,7 @@ def render(df: pd.DataFrame, notes: list[str], config: dict) -> dict:
                        f"[statsmodels STL]({STATSMODELS.format('seasonal.STL')})")
     with right:
         if m > 1 and len(part) >= 2 * m:
-            st.plotly_chart(plots.seasonal_figure(part, m, config["freq_label"]), width="stretch")
+            charts.show(plots.seasonal_figure(part, m, config["freq_label"]))
         else:
             st.info("The seasonal plot needs a season length above 1 and two full seasons.")
 
@@ -80,8 +83,8 @@ def render(df: pd.DataFrame, notes: list[str], config: dict) -> dict:
     nlags = st.slider("Lags to show", 6, 120, value=min(max(2 * m, 24), 120), key="eda_nlags")
     table = _acf(y, nlags)
     a, b = st.columns(2)
-    a.plotly_chart(plots.acf_figure(table, "acf", "ACF (correlation with lag k)"), width="stretch")
-    b.plotly_chart(plots.acf_figure(table, "pacf", "PACF (direct effect of lag k)"), width="stretch")
+    charts.show(plots.acf_figure(table, "acf", "ACF (correlation with lag k)"), a)
+    charts.show(plots.acf_figure(table, "pacf", "PACF (direct effect of lag k)"), b)
     st.caption("Bars outside the red lines (+/-1.96/sqrt(n)) are significant. Spikes at the season length "
                "suggest seasonal lags; a slowly decaying ACF suggests a trend (differencing may help).")
     tests = _tests(y)
@@ -92,12 +95,32 @@ def render(df: pd.DataFrame, notes: list[str], config: dict) -> dict:
         {"test": "KPSS (null: stationary)", "statistic": tests["kpss_stat"], "p-value": tests["kpss_p"],
          "reading": "non-stationary" if tests["kpss_p"] < 0.05 else "can't reject stationarity"},
     ]).style.format({"statistic": "{:.3f}", "p-value": "{:.4f}"}), hide_index=True, width="stretch")
-    st.success(f"**Verdict:** {tests['verdict']}")
+    st.success(f"**Verdict:** {tests['verdict']}", icon="🧪")
     st.caption(f"[ADF docs]({STATSMODELS.format('stattools.adfuller')}) · "
                f"[KPSS docs]({STATSMODELS.format('stattools.kpss')})")
+    plain_english.button("eda", "data checks: trend, seasonality, autocorrelation and stationarity tests",
+                         _eda_text(df, uid, config, summary, table))
 
     _transform_section(df, uid)
     return summary
+
+
+def _eda_text(df, uid, config, summary: dict, acf_table: pd.DataFrame) -> str:
+    """The numbers on this tab, as text for the plain-English button."""
+    part = df[df[ID_COL] == uid]
+    t = summary["tests"]
+    lines = [f"Series '{uid}': {len(part)} {config['freq_label'].lower()} values from "
+             f"{part[DATE_COL].min():%Y-%m-%d} to {part[DATE_COL].max():%Y-%m-%d}, season length {config['season_length']}.",
+             f"Values range from {part[TARGET_COL].min():,.2f} to {part[TARGET_COL].max():,.2f} "
+             f"(mean {part[TARGET_COL].mean():,.2f})."]
+    if "strength" in summary:
+        s = summary["strength"]
+        lines.append(f"STL strength of trend {s['trend']:.2f}, seasonality {s['seasonal']:.2f} (0 = none, 1 = strong).")
+    big = acf_table[(acf_table["lag"] > 0) & (acf_table["acf"].abs() > acf_table["bound"])]["lag"].tolist()
+    lines.append(f"Significant autocorrelation at lags: {big[:15] or 'none'}.")
+    lines.append(f"ADF test p = {t['adf_p']:.4f} (null: non-stationary); KPSS test p = {t['kpss_p']:.4f} "
+                 f"(null: stationary). Verdict: {t['verdict']}")
+    return "\n".join(lines)
 
 
 def _transform_section(df: pd.DataFrame, uid: str) -> None:
@@ -111,7 +134,7 @@ def _transform_section(df: pd.DataFrame, uid: str) -> None:
     c[0].selectbox("Transform", TRANSFORMS, key="transform",
                    help="log / log1p / Box-Cox stabilise a variance that grows with the level. "
                         "log1p allows zeros; log and Box-Cox need positive values.")
-    c[1].checkbox("Box-Cox: estimate lambda", key="boxcox_auto",
+    c[1].checkbox("Box-Cox: estimate lambda", key="boxcox_auto", help=TIPS["boxcox_auto"],
                   disabled=st.session_state.transform != "boxcox")
     c[1].number_input("Box-Cox lambda", -2.0, 2.0, step=0.1, key="boxcox_lambda",
                       disabled=st.session_state.transform != "boxcox" or st.session_state.boxcox_auto)
@@ -130,7 +153,7 @@ def _transform_section(df: pd.DataFrame, uid: str) -> None:
     except DataError as e:
         st.error(str(e))
         return
-    st.plotly_chart(plots.transform_figure(df, after, uid), width="stretch")
+    charts.show(plots.transform_figure(df, after, uid))
     if cfg["diff_first"] or cfg["diff_seasonal"]:
         tests = _tests(tuple(after[after[ID_COL] == uid][TARGET_COL].round(10)))
         st.caption(f"After the transforms: ADF p = {tests['adf_p']:.4f}, KPSS p = {tests['kpss_p']:.4f}. "

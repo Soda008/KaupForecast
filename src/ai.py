@@ -7,6 +7,7 @@ through the OpenAI SDK with that provider's base URL.
 - `results_context()` turns the run's numbers into a compact text summary.
 - `narrative()` streams an "explain these results" write-up.
 - `chat()` streams answers about the results or forecasting in general.
+- `plain_english()` rewrites one section of the app in everyday language.
 
 No key is stored anywhere: the UI passes in the key the user pasted into
 the AI tab, which lives only in their browser session.
@@ -196,6 +197,22 @@ def _stream(conn: Connection, system: str, messages: list[dict], effort: str) ->
 def narrative(conn: Connection, context: str) -> Iterator[str]:
     system = f"{TUTOR_SYSTEM}\n\n# Current results\n\n{context}"
     return _stream(conn, system, [{"role": "user", "content": NARRATIVE_PROMPT}], effort="medium")
+
+
+PLAIN_SYSTEM = """You translate forecasting and statistics output into plain, everyday English for
+someone with no statistics background. Rules:
+- No jargon. If a technical word is unavoidable, explain it in a few everyday words right away.
+- Say what the numbers mean for a real decision ("expect to be off by about 40 passengers a month"),
+  not how they were computed.
+- One small everyday analogy is welcome if it genuinely helps.
+- Under 150 words, short sentences, at most 4 bullet points. Use Markdown.
+- Use only what is in the text you are given; never invent numbers."""
+
+
+def plain_english(conn: Connection, topic: str, text: str) -> Iterator[str]:
+    """Rewrite one section of the app (`text`, about `topic`) in everyday language."""
+    prompt = f"Put this part of a forecasting app ({topic}) into plain English:\n\n{text}"
+    return _stream(conn, PLAIN_SYSTEM, [{"role": "user", "content": prompt}], effort="low")
 
 
 def chat(conn: Connection, history: list[dict], context: str | None) -> Iterator[str]:

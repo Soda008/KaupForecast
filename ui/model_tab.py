@@ -11,6 +11,7 @@ from src.models import CATALOG, LIBRARIES
 from src.models.params import Param
 from src.settings import ML_DATE_FEATURES, ML_LAG_TRANSFORMS
 from ui import state
+from ui.tooltips import TIPS
 
 LIB_DOCS = {
     "statsforecast": "https://nixtlaverse.nixtla.io/statsforecast/index.html",
@@ -48,7 +49,7 @@ def _add_model_panel() -> None:
                           help="Give each model a unique name, e.g. LGBM_deep vs LGBM_shallow.")
     c4.write("")
     c4.write("")
-    if c4.button("Add", type="primary", width="stretch"):
+    if c4.button("Add", type="primary", width="stretch", help=TIPS["add_model"]):
         state.add_model(model, alias.strip() or model)
         st.rerun()
     info = CATALOG[model]
@@ -77,8 +78,10 @@ def _models_list() -> None:
             top = st.columns([2, 3, 1, 1])
             top[0].text_input("Alias", key=f"{uid}{state.ALIAS}")
             top[1].markdown(f"{info.description}  \n[📖 Documentation]({info.docs})")
-            top[2].button("Duplicate", key=f"dup_{uid}", on_click=state.duplicate_model, args=(uid,), width="stretch")
-            top[3].button("Remove", key=f"rm_{uid}", on_click=state.remove_model, args=(uid,), width="stretch")
+            top[2].button("Duplicate", key=f"dup_{uid}", on_click=state.duplicate_model, args=(uid,), width="stretch",
+                          help=TIPS["duplicate_model"])
+            top[3].button("Remove", key=f"rm_{uid}", on_click=state.remove_model, args=(uid,), width="stretch",
+                          help=TIPS["remove_model"])
             if not info.params:
                 st.caption("This model has no hyperparameters.")
                 continue
@@ -154,4 +157,4 @@ def render(dataset: dict | None) -> None:
             config, models = state.current_config(), state.model_list()
             code = codegen.generate(config, models, dataset)
             st.code(code, language="python")
-            st.download_button("Download .py", code, "nixtla_forecast.py", "text/x-python")
+            st.download_button("Download .py", code, "nixtla_forecast.py", "text/x-python", help=TIPS["download_code"])

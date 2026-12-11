@@ -9,6 +9,7 @@ from src import features, pipeline, preprocessing
 from src.data_loader import DataError
 from src.models import CATALOG
 from src.settings import METRICS, MODE_HELP, MODES, PRESETS
+from ui import brand
 
 
 def _apply_preset() -> None:
@@ -74,14 +75,16 @@ def work_summary(config: dict, models: list[dict]) -> str:
 
 
 def run(df, config: dict, models: list[dict]) -> dict | None:
-    bar = st.progress(0.0, text="Starting...")
-    try:
-        results = pipeline.run(df, models, config, progress=lambda f, msg: bar.progress(min(f, 1.0), text=msg))
-    except (ValueError, DataError) as e:
+    with brand.loading("Forecasting... backtesting every model, then looking ahead."):
+        bar = st.progress(0.0, text="Starting...")
+        try:
+            results = pipeline.run(df, models, config,
+                                   progress=lambda f, msg: bar.progress(min(f, 1.0), text=msg))
+        except (ValueError, DataError) as e:
+            bar.empty()
+            st.error(str(e))
+            return None
         bar.empty()
-        st.error(str(e))
-        return None
-    bar.empty()
     if results["cv"] is None:
         for lib, msg in results["errors"].items():
             st.warning(f"**{lib}** failed: {msg}")

@@ -1,0 +1,9 @@
+# KaupForecast look: black background with KaupTrader's neon green.
+# (The colorblind switch in the sidebar swaps the accents at runtime with CSS.)
+[theme]
+base = "dark"
+primaryColor = "#39FF14"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#111111"
+textColor = "#E8E8E8"
+borderColor = "#2a2a2a"
