@@ -46,25 +46,24 @@ def prepare(raw, date_col, value_col, id_col, exog_cols, freq_label):
     return df, notes + more, inferred
 
 
-def load_data(dataset: dict | None):
+def load_data(dataset: dict | None, panel):
     """
     Clean the data, auto-select its frequency (before the frequency widget is
-    drawn), draw the frequency widgets, then resample.
+    drawn), draw the frequency widgets (in the sidebar's step 2), then resample.
     """
     if dataset is None:
-        sidebar.frequency_section()
         return None, []
     args = (dataset["raw"], dataset["date_col"], dataset["value_col"], dataset["id_col"],
             tuple(st.session_state.exog_cols))
     try:
         _, _, inferred = prepare(*args, None)
     except DataError as e:
-        sidebar.frequency_section()
+        sidebar.frequency_section(panel)
         st.error(f"Data problem: {e}")
         return None, []
     signature = f"{dataset['name']}|{dataset['date_col']}|{dataset['value_col']}|{dataset['id_col']}"
     state.sync_with_data(signature, inferred)
-    sidebar.frequency_section()
+    sidebar.frequency_section(panel)
     try:
         df, notes, _ = prepare(*args, st.session_state.freq_label)
         return df, notes
@@ -81,18 +80,16 @@ def main() -> None:
                "(**neuralforecast**) models with honest rolling-origin backtests, three horizon strategies, "
                "prediction intervals and an AI explanation.")
 
-    dataset = sidebar.data_section()
-    df, notes = load_data(dataset)
+    dataset, panel = sidebar.data_section()
+    df, notes = load_data(dataset, panel)
     if dataset is not None:
-        sidebar.raw_preview(dataset["raw"])
+        sidebar.raw_preview(dataset["raw"], panel)
 
     tabs = st.tabs(TABS)
     # The Model tab's widgets must exist before the config is read, so it is drawn first.
     with tabs[1]:
         model_tab.render(dataset)
     config, models = state.current_config(), state.model_list()
-    sidebar.config_file_section(config, models)
-    sidebar.settings_section()
 
     results = st.session_state.get("results")
     if results and (results["config"] != config or results["models"] != models):
@@ -161,6 +158,12 @@ def main() -> None:
                               results["models"] if results else models, eda, notes)
     with tabs[7]:
         learn_tab.render()
+
+    # Sidebar steps 3+ come last so they reflect a run that just finished.
+    if df is not None:
+        sidebar.next_step_hint(bool(st.session_state.get("results")))
+        sidebar.config_file_section(state.current_config(), models)
+    sidebar.settings_section()
 
 
 main()

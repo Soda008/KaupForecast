@@ -25,7 +25,7 @@ from src.settings import DATE_COL, ID_COL, MODES, TARGET_COL
 NEON = "#39FF14"
 BG = "#000000"
 GRID = "#1f1f1f"
-TEXT = "#d8d8d8"
+TEXT = NEON  # chart titles, axes and legends match the app text
 
 STANDARD = {"actual": NEON, "ref": "#888888", "alarm": "#FF3131",
             "palette": ["#FF5F1F", "#00E5FF", "#FF3FD8", "#FFD300", "#B388FF", "#FF8A80", "#7CFFCB", "#C0C0C0"]}

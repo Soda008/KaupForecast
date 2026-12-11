@@ -81,7 +81,16 @@ def is_runic(text: str) -> bool:
     return any("ᚠ" <= ch <= "᛿" for ch in text)
 
 
-def pick() -> dict:
-    original, english, source = random.choice(QUOTES)
+def _entry(quote: tuple) -> dict:
+    original, english, source = quote
     lang = "non-Runr" if is_runic(original) else ("fi" if "Finnish" in source else "und")
     return {"original": original, "english": english, "source": source, "lang": lang}
+
+
+def pick() -> dict:
+    return _entry(random.choice(QUOTES))
+
+
+def shuffled() -> list[dict]:
+    """Every quote once, in random order (the loader rotates through them)."""
+    return [_entry(q) for q in random.sample(QUOTES, len(QUOTES))]

@@ -6,9 +6,11 @@ the forecast. Widgets pass `help=TIPS["..."]`.
 TIPS = {
     # sidebar
     "data_source": "Pick a built-in real dataset to practice on, or upload your own time series as a CSV.",
+    "dataset": "Chooses which real time series to forecast.",
+    "raw_preview": "Shows the file's first rows so you can check the dates and values before forecasting.",
     "save_settings": "Downloads every setting and model so you can rerun this exact forecast later.",
     "load_settings": "Restores a saved forecast setup (settings and models) from a JSON file.",
-    "colorblind": "Switches charts and accents to colors and line styles that stay distinguishable "
+    "colorblind": "Switches the forecast charts to colors and line styles that stay distinguishable "
                   "with color blindness.",
     # model tab
     "add_model": "Adds this model to the line-up that will be backtested and used to forecast.",
