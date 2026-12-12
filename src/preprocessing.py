@@ -144,7 +144,10 @@ def resample_to_frequency(df: pd.DataFrame, freq_label: str) -> tuple[pd.DataFra
                         "periods; try a finer frequency.")
     if total_missing:
         share = total_missing / total_periods
-        notes.append(f"{total_missing} empty {freq_label.lower()} periods were filled by interpolation.")
+        notes.append(f"{total_missing} empty {freq_label.lower()} periods were filled by linear interpolation "
+                     "(a straight line between the values on either side). Note: a filled gap inside the "
+                     "backtest's test periods borrows slightly from the next real value, so scores there are a "
+                     "touch optimistic. This is standard practice and only matters if the gaps are large.")
         if share > 0.2:
             notes.append(f"Warning: {share:.0%} of periods were empty. "
                          f"Is '{freq_label}' the right frequency for this data?")

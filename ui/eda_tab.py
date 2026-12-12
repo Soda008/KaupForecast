@@ -90,14 +90,17 @@ def render(df: pd.DataFrame, notes: list[str], config: dict) -> dict:
     tests = _tests(y)
     summary["tests"] = tests
     st.dataframe(pd.DataFrame([
-        {"test": "ADF (null: non-stationary)", "statistic": tests["adf_stat"], "p-value": tests["adf_p"],
+        {"test": "ADF (null: non-stationary)", "statistic": tests["adf_stat"], "p-value": f"{tests['adf_p']:.4f}",
          "reading": "stationary" if tests["adf_p"] < 0.05 else "can't reject unit root"},
-        {"test": "KPSS (null: stationary)", "statistic": tests["kpss_stat"], "p-value": tests["kpss_p"],
+        {"test": "KPSS (null: stationary)", "statistic": tests["kpss_stat"],
+         "p-value": diagnostics.format_kpss_p(tests["kpss_p"]),
          "reading": "non-stationary" if tests["kpss_p"] < 0.05 else "can't reject stationarity"},
-    ]).style.format({"statistic": "{:.3f}", "p-value": "{:.4f}"}), hide_index=True, width="stretch")
+    ]).style.format({"statistic": "{:.3f}"}), hide_index=True, width="stretch")
     st.success(f"**Verdict:** {tests['verdict']}", icon="🧪")
     st.caption(f"[ADF docs]({STATSMODELS.format('stattools.adfuller')}) · "
-               f"[KPSS docs]({STATSMODELS.format('stattools.kpss')})")
+               f"[KPSS docs]({STATSMODELS.format('stattools.kpss')}) · "
+               f"[how to read the two together (statsmodels guide)]({diagnostics.STATIONARITY_GUIDE}). "
+               "KPSS p-values come from a table covering 0.01 to 0.10, so '≤ 0.01' and '≥ 0.10' are bounds.")
     plain_english.button("eda", "data checks: trend, seasonality, autocorrelation and stationarity tests",
                          _eda_text(df, uid, config, summary, table))
 
@@ -118,8 +121,8 @@ def _eda_text(df, uid, config, summary: dict, acf_table: pd.DataFrame) -> str:
         lines.append(f"STL strength of trend {s['trend']:.2f}, seasonality {s['seasonal']:.2f} (0 = none, 1 = strong).")
     big = acf_table[(acf_table["lag"] > 0) & (acf_table["acf"].abs() > acf_table["bound"])]["lag"].tolist()
     lines.append(f"Significant autocorrelation at lags: {big[:15] or 'none'}.")
-    lines.append(f"ADF test p = {t['adf_p']:.4f} (null: non-stationary); KPSS test p = {t['kpss_p']:.4f} "
-                 f"(null: stationary). Verdict: {t['verdict']}")
+    lines.append(f"ADF test p = {t['adf_p']:.4f} (null: non-stationary); KPSS test {diagnostics.kpss_p_text(t['kpss_p'])} "
+                 f"(null: stationary; KPSS p-values are bounded to 0.01-0.10). Verdict: {t['verdict']}")
     return "\n".join(lines)
 
 
@@ -175,7 +178,7 @@ def _transform_section(df: pd.DataFrame, uid: str) -> None:
                    "the test periods.")
     if cfg["diff_first"] or cfg["diff_seasonal"]:
         tests = _tests(tuple(after[after[ID_COL] == uid][TARGET_COL].round(10)))
-        st.caption(f"After the transforms: ADF p = {tests['adf_p']:.4f}, KPSS p = {tests['kpss_p']:.4f}. "
-                   f"{tests['verdict']}")
+        st.caption(f"After the transforms: ADF p = {tests['adf_p']:.4f}, KPSS "
+                   f"{diagnostics.kpss_p_text(tests['kpss_p'])}. {tests['verdict']}")
         st.caption("Note: with differencing on, model-based intervals of statsforecast and neural models can't "
                    "be converted back (errors add up over steps), so only conformal intervals are shown for them.")

@@ -5,6 +5,7 @@ assistant (as context for the AI model) and the printable report.
 
 import pandas as pd
 
+from src.diagnostics import kpss_p_text
 from src.models import CATALOG
 from src.settings import DATE_COL, ID_COL, MODES
 from ui import diagnostics_tab, results_tab
@@ -59,7 +60,7 @@ def eda_text(eda: dict) -> str:
         parts.append(f"- Strength of trend {s['trend']:.2f}, seasonality {s['seasonal']:.2f} (0-1 scale).")
     if eda.get("tests"):
         t = eda["tests"]
-        parts.append(f"- ADF p = {t['adf_p']:.4f}, KPSS p = {t['kpss_p']:.4f}. {t['verdict']}")
+        parts.append(f"- ADF p = {t['adf_p']:.4f}, KPSS {kpss_p_text(t['kpss_p'])}. {t['verdict']}")
     return "\n".join(parts)
 
 

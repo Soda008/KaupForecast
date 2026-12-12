@@ -47,10 +47,33 @@ def acf_pacf(y: pd.Series, nlags: int) -> pd.DataFrame:
     return pd.DataFrame({"lag": np.arange(len(a)), "acf": a, "pacf": p, "bound": 1.96 / np.sqrt(len(y))})
 
 
+STATIONARITY_GUIDE = ("https://www.statsmodels.org/stable/examples/notebooks/generated/"
+                      "stationarity_detrending_adf_kpss.html")
+
+
+def format_kpss_p(p: float) -> str:
+    """
+    statsmodels reads KPSS p-values from a table that only spans 0.01 to 0.10,
+    so a value at either end is a bound, not an exact p-value.
+    """
+    if p <= 0.01:
+        return "≤ 0.01"
+    if p >= 0.1:
+        return "≥ 0.10"
+    return f"{p:.4f}"
+
+
+def kpss_p_text(p: float) -> str:
+    """'p = 0.0430', or 'p ≤ 0.01' / 'p ≥ 0.10' at the table's limits."""
+    value = format_kpss_p(p)
+    return f"p {value}" if value[0] in "≤≥" else f"p = {value}"
+
+
 def stationarity(y: pd.Series) -> dict:
     """
     ADF: null = unit root (non-stationary). p < 0.05 -> stationary.
     KPSS: null = stationary. p < 0.05 -> non-stationary.
+    The four combinations are read as in the statsmodels guide (STATIONARITY_GUIDE).
     """
     y = y.dropna().to_numpy(dtype=float)
     with warnings.catch_warnings():
@@ -64,11 +87,12 @@ def stationarity(y: pd.Series) -> dict:
         verdict = ("Both tests agree: the series is not stationary (it has a trend or a changing "
                    "level). Try differencing, or models that handle trend (ARIMA with d >= 1, ETS).")
     elif adf_ok and not kpss_ok:
-        verdict = ("The tests disagree (ADF says stationary, KPSS says not): the series is probably "
-                   "trend-stationary. Removing a trend or differencing once should help.")
+        verdict = ("The tests disagree (ADF says stationary, KPSS says not): the series is difference-"
+                   "stationary. Differencing should make it stationary.")
     else:
-        verdict = ("The tests disagree (ADF can't reject a unit root, KPSS can't reject stationarity): "
-                   "the evidence is weak either way, often because the series is short.")
+        verdict = ("The tests disagree (ADF can't reject a unit root, KPSS can't reject stationarity): the "
+                   "series is trend-stationary. Removing the trend should make it stationary (models with "
+                   "a trend term, such as ETS or ARIMA with drift, handle this).")
     return {"adf_stat": adf_stat, "adf_p": adf_p, "kpss_stat": kpss_stat, "kpss_p": kpss_p,
             "verdict": verdict}
 

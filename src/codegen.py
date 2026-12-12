@@ -8,6 +8,7 @@ a reference for how each library is called.
 """
 
 from src.models import CATALOG
+from src.models.neural_models import _needs_val
 from src.models.params import resolve
 from src.settings import FREQUENCIES, RANDOM_SEED
 
@@ -89,6 +90,28 @@ def _nn_expr(spec: dict, h: str, config: dict, levels: list[int], recurrent: boo
             f"random_seed={RANDOM_SEED}, alias={spec['alias']!r}, accelerator='cpu')")
 
 
+def _boxcox_code(config: dict, test_len: int, many_series: bool) -> str:
+    """
+    Box-Cox as the app does it: one lambda per series, estimated without the
+    backtest's test periods. For many series, a shared-lambda alternative is
+    included as comments (also valid: one transform for every series).
+    """
+    if not config["boxcox_auto"]:
+        return ("from scipy.stats import boxcox\n"
+                f"lam = {config['boxcox_lambda']}  # chosen by hand, same for every series\n"
+                'df["y"] = boxcox(df["y"], lmbda=lam)')
+    code = ["from scipy.stats import boxcox",
+            f"TEST = {test_len}  # periods the backtest scores: lambda is estimated without them (no peeking)",
+            "# One lambda per series (what the app does): each series gets its own variance fix",
+            'lams = {uid: boxcox(g["y"].iloc[:-TEST])[1] for uid, g in df.groupby("unique_id")}']
+    if many_series:
+        code += ["# Alternative: one lambda shared by every series (uncomment to use instead)",
+                 '# shared = boxcox(np.concatenate([g["y"].iloc[:-TEST] for _, g in df.groupby("unique_id")]))[1]',
+                 "# lams = {uid: shared for uid in lams}"]
+    code.append('df["y"] = df.groupby("unique_id")["y"].transform(lambda s: boxcox(s, lmbda=lams[s.name]))')
+    return "\n".join(code)
+
+
 def generate(config: dict, specs: list[dict], dataset: dict) -> str:
     """Return the Python source for the current settings."""
     freq = FREQUENCIES[config["freq_label"]][0]
@@ -145,11 +168,8 @@ def generate(config: dict, specs: list[dict], dataset: dict) -> str:
     if config["transform"] != "none":
         lines += ["", f"# Transform: {config['transform']} (undo with the inverse on the forecasts)"]
         lines.append({"log": 'df["y"] = np.log(df["y"])', "log1p": 'df["y"] = np.log1p(df["y"])',
-                      "boxcox": "from scipy.stats import boxcox\n"
-                                + ("# lambda estimated without the backtest's test periods (no peeking)\n"
-                                   f'lam = boxcox(df["y"].iloc[:-{(w - 1) * step + h}])[1]\n'
-                                   if config["boxcox_auto"] else f"lam = {config['boxcox_lambda']}\n")
-                                + 'df["y"] = boxcox(df["y"], lmbda=lam)'}[config["transform"]])
+                      "boxcox": _boxcox_code(config, (w - 1) * step + h, bool(dataset.get("id_col")))}
+                     [config["transform"]])
         lines.insert(5, "import numpy as np")
 
     if config["diff_first"] or config["diff_seasonal"]:
@@ -217,15 +237,21 @@ def generate(config: dict, specs: list[dict], dataset: dict) -> str:
                   "nf = NeuralForecast(models=["]
         lines += [f"{INDENT}{_nn_expr(s, 'H', config, levels)}," for s in nn]
         local = config["nn_local_scaler"]
-        lines += [f"], freq={freq!r}" + (f", local_scaler_type={local!r})" if local != "none" else ")"),
-                  "cv_nn = nf.cross_validation(df=df, n_windows=N_WINDOWS, step_size=STEP)",
-                  "nf.fit(df=df)", "fc_nn = nf.predict()"]
+        # Early stopping and Auto searches need a validation stretch (neuralforecast refuses val_size=0).
+        val = ", val_size=H" if _needs_val(nn) else ""
+        lines += [f"], freq={freq!r}" + (f", local_scaler_type={local!r})" if local != "none" else ")")]
+        if val:
+            lines.append("# val_size=H: early stopping / the Auto search check the last H training periods")
+        lines += [f"cv_nn = nf.cross_validation(df=df, n_windows=N_WINDOWS, step_size=STEP{val})",
+                  f"nf.fit(df=df{val})", "fc_nn = nf.predict()"]
         rec = [s for s in nn if s["model"] in ("LSTM", "GRU", "RNN")]
         if rec and "multi_step" in config["modes"]:
+            rec_val = ", val_size=H" if _needs_val(rec) else ""
             lines += ["", "# Multi-step (recursive) networks: recurrent=True feeds predictions back in",
                       "nf_rec = NeuralForecast(models=["]
             lines += [f"{INDENT}{_nn_expr(s, 'H', config, levels, recurrent=True)}," for s in rec]
-            lines += [f"], freq={freq!r})", "cv_nn_rec = nf_rec.cross_validation(df=df, n_windows=N_WINDOWS, step_size=STEP)"]
+            lines += [f"], freq={freq!r})",
+                      f"cv_nn_rec = nf_rec.cross_validation(df=df, n_windows=N_WINDOWS, step_size=STEP{rec_val})"]
 
     lines += ["", "# 5. Score: mean absolute error per model (backtest)",
               "def mae(cv):",
