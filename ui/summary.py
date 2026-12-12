@@ -70,20 +70,16 @@ def residual_text(results: dict) -> str:
     if check is None:
         return ""
     lb = check["ljung_box"]
+    head = f"{model} ({MODES[mode]}), series {uid}: mean residual {check['mean']:,.3f}, std {check['std']:,.3f}. "
+    if lb is None:
+        return head + diagnostics_tab.NO_ONE_STEP
     p = "n/a" if lb["p"] != lb["p"] else f"{lb['p']:.4f}"
-    return (f"{model} ({MODES[mode]}), series {uid}: mean residual {check['mean']:,.3f}, std {check['std']:,.3f}, "
-            f"Ljung-Box p = {p} at {lb['lags']} lags. {lb['verdict']}")
+    return head + f"Ljung-Box on its one-step errors: p = {p} at {lb['lags']} lags. {lb['verdict']}"
 
 
 def forecast_choice(results: dict) -> tuple[str, str]:
-    """Best model to show as 'the forecast'. One-step can only forecast one period,
-    so the best multi-period strategy is preferred when there is one."""
-    model, mode = results_tab.best(results)
-    if mode == "one_step":
-        others = results["leaderboard"][results["leaderboard"]["mode"] != "one_step"]
-        if not others.empty:
-            model, mode = others.iloc[0]["model"], others.iloc[0]["mode"]
-    return model, mode
+    """Best model to show as 'the forecast' (best() already prefers multi-period strategies)."""
+    return results_tab.best(results)
 
 
 def best_forecast_table(results: dict, max_rows: int = 24) -> pd.DataFrame | None:

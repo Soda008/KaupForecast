@@ -75,16 +75,35 @@ def to_nixtla_format(raw: pd.DataFrame, date_col: str, value_col: str, id_col: s
     return df, notes
 
 
+SUB_HOURLY = {"min", "T", "s", "S", "ms", "L", "us", "U", "ns", "N"}  # minutes and finer
+
+
+def _label_from_alias(alias: str) -> str | None:
+    """
+    Map a pandas frequency alias to a FREQUENCIES label, or None if it doesn't
+    fit one cleanly. Case matters: 'ms' is milliseconds but 'MS' is month start,
+    and 'min' (minutes) must not be read as Monthly. Business variants (B, BME,
+    BQS, ...) map to their period; multiples like '2D' or '3MS' return None so the
+    typical gap between dates decides instead.
+    """
+    base = alias.split("-")[0]  # drop anchors such as W-SUN or QS-OCT
+    if not base or base[0].isdigit() or base in SUB_HOURLY:
+        return None
+    if base in ("h", "H", "BH", "CBH"):
+        return "Hourly"
+    if base in ("D", "B", "C"):
+        return "Daily"
+    period = base.lstrip("BC")[:1]  # BMS -> M, BQE -> Q, CBMS -> M
+    return {"W": "Weekly", "M": "Monthly", "Q": "Quarterly", "Y": "Yearly", "A": "Yearly"}.get(period)
+
+
 def infer_frequency_label(ds: pd.Series) -> str:
     """Guess which of the FREQUENCIES labels fits the dates best."""
     ds = pd.Series(ds).drop_duplicates().sort_values()
     alias = pd.infer_freq(ds) if len(ds) >= 3 else None
-    if alias:
-        a = alias.upper()
-        for prefix, label in [("H", "Hourly"), ("D", "Daily"), ("B", "Daily"), ("W", "Weekly"),
-                              ("M", "Monthly"), ("Q", "Quarterly"), ("Y", "Yearly"), ("A", "Yearly")]:
-            if a.startswith(prefix):
-                return label
+    label = _label_from_alias(alias) if alias else None
+    if label:
+        return label
     # Irregular dates: fall back on the typical gap between observations.
     days = ds.diff().median() / pd.Timedelta(days=1)
     for limit, label in [(1, "Hourly"), (4, "Daily"), (20, "Weekly"), (60, "Monthly"), (200, "Quarterly")]:
@@ -132,26 +151,30 @@ def resample_to_frequency(df: pd.DataFrame, freq_label: str) -> tuple[pd.DataFra
     return pd.concat(frames, ignore_index=True), notes
 
 
-def min_training_length(config: dict, libraries: set[str], max_lag: int) -> int:
-    """How many observations each backtest window needs for training."""
+def min_training_length(config: dict, libraries: set[str], max_lag: int, nn_rows: int = 0) -> int:
+    """
+    How many observations each backtest window needs for training.
+    `nn_rows`: the most any chosen network needs (input size + output length
+    + validation, see neural_models.rows_needed).
+    """
     needs = [10]
     if "statsforecast" in libraries:
         needs.append(2 * config["season_length"] + 1)
     if "mlforecast" in libraries:
         needs.append(max_lag + 10)
     if "neuralforecast" in libraries:
-        needs.append(2 * config["horizon"] + config["horizon"])
+        needs.append(nn_rows or 3 * config["horizon"])
     return max(needs)
 
 
-def check_enough_data(n_rows: int, config: dict, libraries: set[str], max_lag: int) -> None:
+def check_enough_data(n_rows: int, config: dict, libraries: set[str], max_lag: int, nn_rows: int = 0) -> None:
     """Raise DataError if the shortest series is too short for the chosen horizon/windows."""
     step = config["step_size"] or config["horizon"]
     test_len = (config["n_windows"] - 1) * step + config["horizon"]
     extra = (config["exog_lag"] or config["horizon"]) if config["exog_cols"] else 0
     extra += (1 if config["diff_first"] else 0) + (config["season_length"] if config["diff_seasonal"] else 0)
     train_len = n_rows - test_len - extra
-    needed = min_training_length(config, libraries, max_lag)
+    needed = min_training_length(config, libraries, max_lag, nn_rows)
     if train_len < needed:
         raise DataError(
             f"Not enough data: the shortest series has {n_rows} periods. Backtesting holds out "

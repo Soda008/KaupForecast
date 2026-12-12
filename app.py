@@ -57,13 +57,13 @@ def load_data(dataset: dict | None, panel):
     args = (dataset["raw"], dataset["date_col"], dataset["value_col"], dataset["id_col"],
             tuple(st.session_state.exog_cols))
     try:
-        _, _, inferred = prepare(*args, None)
+        cleaned, _, inferred = prepare(*args, None)
     except DataError as e:
         topbar.frequency_section(panel)
         st.error(f"Data problem: {e}")
         return None, []
     signature = f"{dataset['name']}|{dataset['date_col']}|{dataset['value_col']}|{dataset['id_col']}"
-    state.sync_with_data(signature, inferred)
+    state.sync_with_data(signature, inferred, cleaned["unique_id"].nunique())
     topbar.frequency_section(panel)
     try:
         df, notes, _ = prepare(*args, st.session_state.freq_label)

@@ -13,6 +13,9 @@ import pandas as pd
 
 from src.settings import DATE_COL, ID_COL, METRICS, TARGET_COL
 
+# Leaderboard order: the strategies that make a real h-period forecast first.
+MODE_ORDER = ["multi_step", "multi_output", "one_step"]
+
 
 def rmse(y, yhat) -> float:
     """Root mean squared error: punishes big misses."""
@@ -98,14 +101,22 @@ def metrics_per_fold(cv: pd.DataFrame, df: pd.DataFrame, season: int, horizon: i
 def leaderboard(per_fold: pd.DataFrame, rank_metric: str, benchmark: str | None = None) -> pd.DataFrame:
     """
     Average each metric across folds (and series), rank models (1 = best) by
-    `rank_metric`, and show whether each beats the seasonal naive benchmark.
+    `rank_metric` *within each horizon strategy*, and show whether each beats
+    the seasonal naive benchmark.
+
+    Strategies are not ranked against each other: one-step forecasts use the
+    real value of every previous period, so they would always "win" while
+    being impossible to use for a real h-period forecast. Multi-period
+    strategies are listed first.
     """
     grouped = per_fold.groupby(["model", "mode"])
     summary = grouped[METRICS].mean()
     summary[f"{rank_metric} std"] = grouped[rank_metric].std()
     summary["folds"] = grouped["fold"].nunique()
-    summary = summary.reset_index().sort_values(rank_metric, na_position="last")
-    summary.insert(0, "rank", range(1, len(summary) + 1))
+    summary = summary.reset_index()
+    summary["_order"] = summary["mode"].map({m: i for i, m in enumerate(MODE_ORDER)})
+    summary = summary.sort_values(["_order", rank_metric], na_position="last").drop(columns="_order")
+    summary.insert(0, "rank", summary.groupby("mode").cumcount() + 1)
     if benchmark is not None:
         bench = summary[summary["model"] == benchmark].set_index("mode")[rank_metric]
         # Seasonal naive has no multi-output version (statsforecast), but its forecasts are

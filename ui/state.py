@@ -118,14 +118,19 @@ def apply_frequency_defaults(freq_label: str) -> None:
     st.session_state.ml_lt_windows = f"3, {season}" if season > 3 else "3"
 
 
-def sync_with_data(signature: str, inferred_label: str) -> None:
-    """When a new dataset is loaded, select its inferred frequency and clear old results."""
+def sync_with_data(signature: str, inferred_label: str, n_series: int = 1) -> None:
+    """
+    When a new dataset is loaded, select its inferred frequency, clear old results
+    and pick the ranking metric: MASE for many series, because RMSE (in the data's
+    units) averaged across series lets the biggest series decide the ranking.
+    """
     if st.session_state.get("_data_signature") != signature:
         st.session_state._data_signature = signature
         for key in ("results", "narrative", "chat"):
             st.session_state.pop(key, None)
         st.session_state.freq_label = inferred_label
         apply_frequency_defaults(inferred_label)
+        st.session_state.rank_metric = "MASE" if n_series > 1 else DEFAULT_CONFIG["rank_metric"]
 
 
 def load_config_file() -> None:

@@ -288,7 +288,7 @@ def transform_figure(before: pd.DataFrame, after: pd.DataFrame, uid: str) -> go.
 
 
 def residual_figures(res: pd.DataFrame, acf_table: pd.DataFrame | None) -> go.Figure:
-    fig = make_subplots(rows=1, cols=3, subplot_titles=["Residuals over time", "Distribution", "ACF of residuals"],
+    fig = make_subplots(rows=1, cols=3, subplot_titles=["Residuals over time", "Distribution", "ACF of one-step errors"],
                         column_widths=[0.45, 0.25, 0.3])
     fig.add_trace(go.Scatter(x=res["ds"], y=res["residual"], mode="lines+markers", marker=dict(size=4),
                              line=dict(color=color(0)), showlegend=False), 1, 1)

@@ -145,7 +145,11 @@ def generate(config: dict, specs: list[dict], dataset: dict) -> str:
     if config["transform"] != "none":
         lines += ["", f"# Transform: {config['transform']} (undo with the inverse on the forecasts)"]
         lines.append({"log": 'df["y"] = np.log(df["y"])', "log1p": 'df["y"] = np.log1p(df["y"])',
-                      "boxcox": 'from scipy.stats import boxcox\ndf["y"], lam = boxcox(df["y"])'}[config["transform"]])
+                      "boxcox": "from scipy.stats import boxcox\n"
+                                + ("# lambda estimated without the backtest's test periods (no peeking)\n"
+                                   f'lam = boxcox(df["y"].iloc[:-{(w - 1) * step + h}])[1]\n'
+                                   if config["boxcox_auto"] else f"lam = {config['boxcox_lambda']}\n")
+                                + 'df["y"] = boxcox(df["y"], lmbda=lam)'}[config["transform"]])
         lines.insert(5, "import numpy as np")
 
     if config["diff_first"] or config["diff_seasonal"]:

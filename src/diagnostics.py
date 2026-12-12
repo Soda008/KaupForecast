@@ -73,13 +73,23 @@ def stationarity(y: pd.Series) -> dict:
             "verdict": verdict}
 
 
-def ljung_box(residuals: pd.Series, lags: int) -> dict:
+def ljung_box_lags(n: int, season: int) -> int:
+    """
+    Lags for the Ljung-Box test, the FPP3 rule of thumb: 10 for non-seasonal
+    data, 2m for seasonal data, but no more than T/5.
+    (https://otexts.com/fpp3/diagnostics.html)
+    """
+    wanted = 2 * season if season > 1 else 10
+    return int(max(1, min(wanted, n // 5)))
+
+
+def ljung_box(residuals: pd.Series, season: int) -> dict:
     """Ljung-Box: null = no autocorrelation left in the residuals."""
     r = residuals.dropna().to_numpy(dtype=float)
-    lags = int(max(1, min(lags, len(r) // 2 - 1)))
-    if len(r) < 8:
+    lags = ljung_box_lags(len(r), season)
+    if len(r) < 10:
         return {"lags": lags, "stat": np.nan, "p": np.nan,
-                "verdict": "Too few residuals for the test (need at least 8)."}
+                "verdict": "Too few one-step errors for the test (need at least 10)."}
     res = acorr_ljungbox(r, lags=[lags], return_df=True)
     stat, p = float(res["lb_stat"].iloc[0]), float(res["lb_pvalue"].iloc[0])
     verdict = ("No significant autocorrelation left (p >= 0.05): the model captured the pattern."
@@ -89,12 +99,20 @@ def ljung_box(residuals: pd.Series, lags: int) -> dict:
 
 
 def residual_series(cv: pd.DataFrame, model: str, mode: str, uid: str) -> pd.DataFrame:
-    """
-    Backtest errors over time for one model. For multi-step strategies only the
-    first step of each window is used, so errors are not overlapping forecasts.
-    """
-    g = cv[(cv["model"] == model) & (cv["mode"] == mode) & (cv["unique_id"] == uid)]
-    if mode != "one_step" and "step" in g.columns and g["cutoff"].nunique() >= 8:
-        g = g[g["step"] == 1]
-    g = g.sort_values("ds")
+    """Backtest errors (actual - forecast) over time for one model and strategy."""
+    g = cv[(cv["model"] == model) & (cv["mode"] == mode) & (cv["unique_id"] == uid)].sort_values("ds")
     return pd.DataFrame({"ds": g["ds"], "residual": g["y"] - g["yhat"]})
+
+
+def test_residuals(cv: pd.DataFrame, model: str, uid: str) -> pd.DataFrame | None:
+    """
+    The errors the Ljung-Box test is run on: the model's one-step-ahead backtest
+    errors (one per period, consecutive), or None if one step wasn't run.
+
+    Errors of an h-step forecast are autocorrelated by construction (one bad
+    start carries through all h steps), so testing them would report
+    "structure left" even for a perfect model. The textbook test is on
+    one-step errors (FPP3 5.4).
+    """
+    one = residual_series(cv, model, "one_step", uid)
+    return one if not one.empty else None

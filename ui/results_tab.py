@@ -25,11 +25,23 @@ def score(results: dict) -> dict:
     return results
 
 
-def best(results: dict, mode: str | None = None) -> tuple[str, str]:
+def best_row(results: dict, mode: str | None = None) -> pd.Series:
+    """
+    The best leaderboard row. Without a mode, only multi-period strategies compete
+    (multi-step and multi-output score the same h-step-ahead test, so they are
+    comparable); one step is used only if it is the only strategy that ran.
+    """
     board = results["leaderboard"]
     if mode:
         board = board[board["mode"] == mode]
-    row = board.iloc[0]
+    else:
+        multi = board[board["mode"] != "one_step"]
+        board = multi if not multi.empty else board
+    return board.sort_values(results["config"]["rank_metric"], na_position="last").iloc[0]
+
+
+def best(results: dict, mode: str | None = None) -> tuple[str, str]:
+    row = best_row(results, mode)
     return row["model"], row["mode"]
 
 
@@ -43,9 +55,9 @@ def render(results: dict) -> None:
     for lib, msg in results["errors"].items():
         st.warning(f"**{lib}** failed and was skipped: {msg}")
 
-    model, mode = best(results)
+    row = best_row(results)
+    model, mode = row["model"], row["mode"]
     metric = cfg["rank_metric"]
-    row = board.iloc[0]
     bench_note = ""
     if results.get("benchmark") and row["model"] != results["benchmark"]:
         bench = board[(board["model"] == results["benchmark"]) & (board["mode"] == mode)]
@@ -65,7 +77,14 @@ def render(results: dict) -> None:
     st.caption(f"Averaged over {int(board['folds'].max())} backtest folds"
                + (f" and {df[ID_COL].nunique()} series" if df[ID_COL].nunique() > 1 else "")
                + f". '{metric} std' is the spread across folds. Lower is better for every metric. "
-               "One-step results are an easy test: they use the real value of every previous period.")
+               "Models are ranked within each strategy, and the 🏆 best is picked from the multi-period "
+               "strategies only: one-step results are an easy test (they use the real value of every previous "
+               "period), so they are not comparable with an h-period forecast. "
+               + ("Networks are trained once, before the first window; statsforecast and mlforecast models are "
+                  "retrained at every window." if cfg["refit"] else
+                  "Every model is trained once, before the first window, then slides forward."))
+    if df[ID_COL].nunique() > 1:
+        _per_series(results, shown, metric)
     plain_english.button("leaderboard", "the model leaderboard from the backtest",
                          _leaderboard_text(results, view, metric, bench_note))
 
@@ -102,7 +121,10 @@ def render(results: dict) -> None:
         st.dataframe(cov.assign(mode=cov["mode"].map(MODES)).style.format(precision=1, na_rep="-"),
                      width="stretch", hide_index=True)
         st.caption("A good interval's coverage is close to its level (e.g. ~80% inside the 80% band). Much lower "
-                   "= overconfident; much higher = too wide. With few windows these numbers are noisy.")
+                   "= overconfident; much higher = too wide. With few windows these numbers are noisy. "
+                   "'conformal errors per step' = how many past errors each backtest band was built from "
+                   "(leaving out its own window).")
+        _few_errors_warning(cov.get("conformal errors per step"), levels, "backtest")
         plain_english.button("coverage", "prediction-interval coverage: how often the real value landed "
                              "inside each forecast range during the backtest",
                              "Promised levels (%): " + ", ".join(map(str, levels)) + "\n\n"
@@ -136,14 +158,47 @@ def _leaderboard_text(results: dict, view: pd.DataFrame, metric: str, bench_note
             f"last season. Top of the leaderboard:\n\n" + view.head(8).round(3).to_markdown(index=False))
 
 
+SCALE_DEPENDENT = {"RMSE", "MAE"}  # in the data's units, so not comparable across series
+
+
+def _per_series(results: dict, shown: list[str], metric: str) -> None:
+    """Many series: warn about scale-dependent ranking and show each series' own scores."""
+    if metric in SCALE_DEPENDENT:
+        st.warning(f"{metric} is in the data's own units, so averaging it across series of different sizes lets "
+                   f"the biggest series decide the ranking (a model can be best on a small series and still rank "
+                   "last). Rank by MASE (Run tab) to give every series an equal say.", icon="⚠️")
+    pf = results["per_fold"][results["per_fold"]["mode"].isin(shown)]
+    table = pf.groupby(["mode", "model", ID_COL])[metric].mean().unstack(ID_COL).reset_index()
+    table["mode"] = table["mode"].map(MODES)
+    with st.expander(f"{metric} for each series separately"):
+        st.dataframe(table.style.format(precision=3, na_rep="-"), width="stretch", hide_index=True)
+        st.caption("The leaderboard averages these columns. With a scale-free metric (MASE) each series counts "
+                   "equally; with RMSE or MAE the series with the biggest values dominates.")
+
+
+def _few_errors_warning(counts: pd.Series | None, levels: list[int], where: str) -> None:
+    """Warn when conformal bands were built from too few past errors to reach their level."""
+    if counts is None or counts.dropna().empty:
+        return
+    n = int(counts.dropna().min())
+    short = [lv for lv in sorted(levels) if n < intervals.errors_needed(lv)]
+    if not short:
+        return
+    needs = ", ".join(f"{lv}% needs {intervals.errors_needed(lv)}" for lv in short)
+    st.warning(f"Conformal {where} bands for {', '.join(f'{lv}%' for lv in short)} are built from only {n} past "
+               f"error{'s' if n != 1 else ''} per step ({needs}). With so few, the band is roughly 'the biggest miss "
+               "seen so far' and can't honestly promise that level. Add backtest windows in the Run tab "
+               "(the Robust preset uses 10) for trustworthy bands.", icon="⚠️")
+
+
 def _forecast_section(results: dict, uid: str, levels: list[int]) -> None:
     fc, df, board = results["forecast"], results["df"], results["leaderboard"]
     if fc is None or fc.empty:
         st.info("No future forecast was produced.")
         return
     modes = [m for m in MODES if m in set(fc["mode"])]
-    model, best_mode = best(results)
-    default_mode = best_mode if best_mode != "one_step" or len(modes) == 1 else next(m for m in modes if m != "one_step")
+    _, best_mode = best(results)
+    default_mode = best_mode if best_mode in modes else modes[0]
     c = st.columns([1.2, 2.5, 1.3])
     mode = c[0].selectbox("Strategy", modes, index=modes.index(default_mode), format_func=MODES.get, key="fc_mode")
     ranked = board[board["mode"] == mode]["model"].tolist()
@@ -161,6 +216,8 @@ def _forecast_section(results: dict, uid: str, levels: list[int]) -> None:
     charts.show(plots.forecast_figure(df, fc, picked, mode, uid, [b for b in bands if b != "seed range"],
                                       shown_levels, "seed range" in bands, hist))
     table = fc[(fc[ID_COL] == uid) & (fc["mode"] == mode) & (fc["model"].isin(picked))]
+    if "conformal" in bands:
+        _few_errors_warning(table.get(intervals.N_COL), shown_levels, "forecast")
     keep = ["ds", "model", "yhat"] + [c for c in table.columns if c.startswith(("lo_", "hi_", "conf_", "seed_"))]
     table = table[keep].dropna(axis=1, how="all").sort_values(["model", "ds"])
     with st.expander("Forecast table"):

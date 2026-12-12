@@ -123,6 +123,13 @@ def _eda_text(df, uid, config, summary: dict, acf_table: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
+SCALER_LEAK = ("Network series scaler: during the backtest, neuralforecast computes this scaling (e.g. the mean "
+               "and spread) from each **whole** series, including the test periods the backtest scores, so the "
+               "networks get a small peek at the answers and their backtest scores look slightly better than they "
+               "should. The final forecast is not affected (it only uses past data). For a fair comparison, leave "
+               "this on 'none' and rely on each model's own scaler type, which only looks at its input window.")
+
+
 def _transform_section(df: pd.DataFrame, uid: str) -> None:
     st.subheader("Transformations")
     st.caption("Applied before the data reaches any model and undone on every forecast, so all results "
@@ -133,7 +140,8 @@ def _transform_section(df: pd.DataFrame, uid: str) -> None:
     c = st.columns(4)
     c[0].selectbox("Transform", TRANSFORMS, key="transform",
                    help="log / log1p / Box-Cox stabilise a variance that grows with the level. "
-                        "log1p allows zeros; log and Box-Cox need positive values.")
+                        "log1p allows zeros; log and Box-Cox need positive values. The forecast, transformed back, "
+                        "is the median rather than the mean (see the note below the chart).")
     c[1].checkbox("Box-Cox: estimate lambda", key="boxcox_auto", help=TIPS["boxcox_auto"],
                   disabled=st.session_state.transform != "boxcox")
     c[1].number_input("Box-Cox lambda", -2.0, 2.0, step=0.1, key="boxcox_lambda",
@@ -143,6 +151,8 @@ def _transform_section(df: pd.DataFrame, uid: str) -> None:
     c[3].selectbox("Network series scaler", ["none", "standard", "robust", "robust-iqr", "minmax", "boxcox"],
                    key="nn_local_scaler",
                    help="neuralforecast `local_scaler_type`: scales each whole series before training.")
+    if st.session_state.nn_local_scaler != "none":
+        st.warning(SCALER_LEAK, icon="⚠️")
     cfg = {"transform": st.session_state.transform, "boxcox_auto": st.session_state.boxcox_auto,
            "boxcox_lambda": st.session_state.boxcox_lambda, "diff_first": st.session_state.diff_first,
            "diff_seasonal": st.session_state.diff_seasonal, "season_length": st.session_state.season_length}
@@ -154,6 +164,15 @@ def _transform_section(df: pd.DataFrame, uid: str) -> None:
         st.error(str(e))
         return
     charts.show(plots.transform_figure(df, after, uid))
+    if cfg["transform"] != "none":
+        st.caption("Note: transforming back gives the **median** forecast, not the mean. The models forecast the "
+                   "middle of the transformed scale, and undoing a log or Box-Cox keeps the middle in the middle "
+                   "(so interval bounds transform back exactly) but pulls the average down a little. For data "
+                   "with large swings the mean would be slightly higher. FPP3 calls the fix a "
+                   "[bias adjustment](https://otexts.com/fpp3/ftransformations.html#bias-adjustments); it matters "
+                   "when you sum forecasts (e.g. monthly into a yearly total), less so for MAE and MASE, which "
+                   "already favour the median. In the backtest, an estimated Box-Cox lambda is fitted without "
+                   "the test periods.")
     if cfg["diff_first"] or cfg["diff_seasonal"]:
         tests = _tests(tuple(after[after[ID_COL] == uid][TARGET_COL].round(10)))
         st.caption(f"After the transforms: ADF p = {tests['adf_p']:.4f}, KPSS p = {tests['kpss_p']:.4f}. "

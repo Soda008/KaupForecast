@@ -95,7 +95,9 @@ def run(df: pd.DataFrame, specs: list[dict], config: dict, progress=None) -> dic
     """
     specs = with_benchmark(specs, config)
     df_x, exog_cols, x_future = features.add_exog_lags(df, config)
-    df_mono, state = transforms.apply_monotone(df_x, config)
+    step = config["step_size"] or config["horizon"]
+    test_len = (config["n_windows"] - 1) * step + config["horizon"]  # periods the backtest scores
+    df_mono, state = transforms.apply_monotone(df_x, config, holdout=test_len)
     df_diff = transforms.apply_differencing(df_mono, transforms.diff_lags(config), state)
     ctx = _context(config, exog_cols, x_future)
 

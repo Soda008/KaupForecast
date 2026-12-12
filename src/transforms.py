@@ -54,7 +54,12 @@ def diff_lags(config: dict) -> list[int]:
 # ---------------------------------------------------------------------------
 # 1. Monotone transforms
 # ---------------------------------------------------------------------------
-def apply_monotone(df: pd.DataFrame, config: dict) -> tuple[pd.DataFrame, TransformState]:
+def apply_monotone(df: pd.DataFrame, config: dict, holdout: int = 0) -> tuple[pd.DataFrame, TransformState]:
+    """
+    `holdout`: the last periods of each series that the backtest scores. An
+    estimated Box-Cox lambda is fitted without them, so the backtest's test
+    periods never influence the transform (no peeking at the answers).
+    """
     kind = config["transform"]
     state = TransformState(kind=kind)
     if kind == "none":
@@ -73,7 +78,8 @@ def apply_monotone(df: pd.DataFrame, config: dict) -> tuple[pd.DataFrame, Transf
     else:
         for uid, idx in out.groupby(ID_COL).groups.items():
             values = out.loc[idx, TARGET_COL].to_numpy(dtype=float)
-            lam = stats.boxcox(values)[1] if config["boxcox_auto"] else config["boxcox_lambda"]
+            train = values[:-holdout] if 0 < holdout < len(values) - 2 else values
+            lam = stats.boxcox(train)[1] if config["boxcox_auto"] else config["boxcox_lambda"]
             state.lambdas[str(uid)] = float(lam)
             out.loc[idx, TARGET_COL] = stats.boxcox(values, lmbda=lam)
     return out, state

@@ -26,6 +26,16 @@ import pandas as pd
 from src.settings import DATE_COL, ID_COL
 
 GROUP = [ID_COL, "model", "mode"]
+N_COL = "conf_errors"  # how many past errors each conformal interval was built from
+
+
+def errors_needed(level: float) -> int:
+    """
+    Fewest past errors for a conformal interval to be able to reach `level`%:
+    with n errors the widest band that can be built covers about n / (n + 1)
+    of new values, so n >= level / (100 - level). 80% -> 4, 90% -> 9, 95% -> 19.
+    """
+    return int(np.ceil(level / (100 - level) - 1e-9))
 
 
 def add_steps(df: pd.DataFrame, by: list[str]) -> pd.DataFrame:
@@ -54,6 +64,7 @@ def add_conformal(cv: pd.DataFrame, fc: pd.DataFrame | None, levels: list[int],
     """Add conf_lo_<level> / conf_hi_<level> columns to the backtest and the future forecast."""
     cv = add_steps(cv, [*GROUP, "cutoff"])
     cv["_score"] = (cv["y"] - cv["yhat"]).abs()
+    cv[N_COL] = 0
     for lv in levels:
         cv[f"conf_lo_{lv}"] = np.nan
         cv[f"conf_hi_{lv}"] = np.nan
@@ -63,6 +74,7 @@ def add_conformal(cv: pd.DataFrame, fc: pd.DataFrame | None, levels: list[int],
         part = cv.iloc[idx]
         scores = part["_score"].to_numpy()
         n = len(scores)
+        cv.iloc[idx, cv.columns.get_loc(N_COL)] = n - 1
         if n < 2:
             continue
         others = np.array([np.delete(scores, i) for i in range(n)])  # (n, n-1)
@@ -73,6 +85,7 @@ def add_conformal(cv: pd.DataFrame, fc: pd.DataFrame | None, levels: list[int],
 
     if fc is not None and not fc.empty:
         fc = add_steps(fc, GROUP)
+        fc[N_COL] = 0
         for lv in levels:
             fc[f"conf_lo_{lv}"] = np.nan
             fc[f"conf_hi_{lv}"] = np.nan
@@ -81,6 +94,7 @@ def add_conformal(cv: pd.DataFrame, fc: pd.DataFrame | None, levels: list[int],
             scores = score_table.get(key)
             if scores is None or len(scores) < 1:
                 continue
+            fc.iloc[idx, fc.columns.get_loc(N_COL)] = len(scores)
             part = fc.iloc[idx]
             matrix = np.tile(scores, (len(part), 1))
             for lv in levels:
@@ -104,5 +118,7 @@ def coverage_table(cv: pd.DataFrame, levels: list[int]) -> pd.DataFrame:
                 inside = ((g["y"] >= lo) & (g["y"] <= hi))[ok]
                 row[f"{kind} {lv}% coverage"] = inside.mean() * 100
                 row[f"{kind} {lv}% width"] = (hi - lo)[ok].mean()
+        if N_COL in g.columns:
+            row["conformal errors per step"] = int(g[N_COL].min())
         rows.append(row)
     return pd.DataFrame(rows)

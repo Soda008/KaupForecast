@@ -118,6 +118,39 @@ def _steps(n: int, config: dict) -> int:
     return max(10, int(n * PRESETS[config["preset"]]["nn_steps_scale"]))
 
 
+def _input_size(chosen: int, h: int, season: int) -> int:
+    """The lookback window: the user's value, else 2 x horizon (2 x season for an h=1 network)."""
+    return chosen or 2 * max(h if h > 1 else season, 2)
+
+
+def _network_h(spec: dict, mode: str, horizon: int) -> int:
+    """Output length of the network each strategy trains (multi-step non-recurrent = an h=1 net in a loop)."""
+    if mode == "one_step":
+        return 1
+    if mode == "multi_step" and spec["model"] not in RECURRENT:
+        return 1
+    return horizon
+
+
+def rows_needed(spec: dict, config: dict, mode: str) -> int:
+    """
+    Training periods a network needs before the first backtest cutoff: one full
+    training window (input size + output length), plus the validation stretch
+    when early stopping or an Auto search is on. Auto models use the smallest
+    input size in their search space.
+    """
+    info = CATALOG[spec["model"]]
+    p = resolve(info, spec["params"])
+    h = _network_h(spec, mode, config["horizon"])
+    if info.is_auto:
+        multipliers = [m for m in info.builder.default_config.get("input_size_multiplier", [1]) if m > 0]
+        inp = h * min(multipliers or [1])
+    else:
+        inp = _input_size(p["input_size"], h, config["season_length"])
+    val = h if _needs_val([spec]) else 0
+    return inp + h + val
+
+
 def build(spec: dict, h: int, config: dict, ctx: dict, seed: int, recurrent: bool = False):
     """One network for one seed. Alias gets a '#s<seed>' suffix; the pipeline strips it."""
     info = CATALOG[spec["model"]]
@@ -126,7 +159,7 @@ def build(spec: dict, h: int, config: dict, ctx: dict, seed: int, recurrent: boo
     alias = f"{spec['alias']}#s{seed}"
     if info.is_auto:
         return _build_auto(info, p, h, config, loss, alias, seed)
-    input_size = p.pop("input_size") or 2 * max(h if h > 1 else ctx["season_length"], 2)
+    input_size = _input_size(p.pop("input_size"), h, ctx["season_length"])
     kwargs = dict(h=h, input_size=input_size, loss=loss, alias=alias, random_seed=seed,
                   **{k: v for k, v in p.items()}, **TRAINER_KWARGS)
     kwargs["max_steps"] = _steps(kwargs["max_steps"], config)

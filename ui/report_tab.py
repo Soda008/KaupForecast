@@ -30,7 +30,9 @@ def _content(results: dict, df, dataset: dict, config: dict, models: list[dict],
     board["mode"] = board["mode"].map(MODES)
     content["leaderboard"] = board.drop(columns=["folds"], errors="ignore").head(20)
     content["leaderboard_caption"] = (f"Averaged over {int(results['leaderboard']['folds'].max())} backtest folds; "
-                                      f"ranked by {config['rank_metric']} (lower is better).")
+                                      f"ranked by {config['rank_metric']} (lower is better) within each horizon "
+                                      "strategy. One-step results use the real value of every previous period, "
+                                      "so they are not compared with multi-period forecasts.")
     model, mode = results_tab.best(results)
     uid = sorted(df[ID_COL].unique())[0]
     table = summary.best_forecast_table(results)
