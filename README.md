@@ -4,7 +4,39 @@ A Streamlit app that compares forecasting models from all three Nixtla libraries
 (**statsforecast**, **mlforecast**, **neuralforecast**) on one series or many, using
 rolling-origin backtests, three horizon strategies, prediction intervals and an AI explanation.
 
-**Live app:** _add your Streamlit Cloud link here_
+**Live app:** https://kaupforecast.streamlit.app/
+
+> **Please give the app a minute to start.** Streamlit Community Cloud puts apps to sleep when nobody has
+> used them for a while. If you see *"This app has gone to sleep"*, click **"Yes, get this app back up!"**
+> and wait about 1-2 minutes while it starts (PyTorch and the three Nixtla libraries take a moment to load).
+> The first run of the models can also take a minute or two on the free hardware.
+
+## For the grader (Track 2: Advanced Nixtla App)
+
+**Where the template's modules went.** The course template
+(`Lectures and codes/miscellaneous/nixtla/full_pipeline/`) has one module per Nixtla library and a
+`streamlit_app.py` user interface. This app keeps that structure and extends it; the files are renamed and
+grouped into folders as the project grew:
+
+| Course template | This app | What was added |
+|---|---|---|
+| `df_statsforecast.py` | [`src/models/stats_models.py`](src/models/stats_models.py) | 22 models with every hyperparameter, rolling `cross_validation`, one-step and multi-step strategies, native intervals |
+| `df_mlforecast.py` | [`src/models/ml_models.py`](src/models/ml_models.py) | 12 regressors, lags / lag transforms / date features ([`src/features.py`](src/features.py)), multi-output (`max_horizon`) |
+| `df_neuralforecast.py` | [`src/models/neural_models.py`](src/models/neural_models.py) | 16 networks incl. Auto* search, all three strategies, several seeds per network |
+| `streamlit_app.py` | [`app.py`](app.py) + [`ui/`](ui/) (one module per tab) | The user interface only; all modeling logic lives in `src/` |
+| (in the template file) | [`src/data_loader.py`](src/data_loader.py), [`src/preprocessing.py`](src/preprocessing.py), [`src/evaluation.py`](src/evaluation.py), [`src/diagnostics.py`](src/diagnostics.py), [`src/pipeline.py`](src/pipeline.py) | Data loading, cleaning, backtest scoring and leaderboard, EDA statistics, and the run that ties the three libraries together |
+
+The three library modules share one interface (`CATALOG`, `backtest(...)`, `forecast(...)`), described under
+[Architecture](#architecture).
+
+**AI key: not in `st.secrets`, on purpose.** The creativity menu suggests keeping the API key in
+`st.secrets`. This app deliberately does not: a key in `st.secrets` on a public deployment would let every
+visitor spend the owner's money. Instead each user pastes **their own** key in the AI Assistant tab. It is
+held only in memory for that visitor's own session (Streamlit session state: never written to disk, the repo,
+the server's secrets or the logs, and never shared with other visitors) and is gone when they click
+**Forget key** or close the tab. So there is no key anywhere in the code or the repo,
+which meets the same goal as `st.secrets` (no key in your code or repo) without sharing one. Everything
+except the AI tab works without a key. See [AI assistant](#ai-assistant-optional).
 
 ## Features
 
@@ -38,7 +70,7 @@ The app is organised in tabs: **Data & EDA · Model · Run · Results · Diagnos
 
 **Show the uncertainty**
 - **Model-based intervals** (statsforecast `level=`, networks with `MQLoss`/`DistributionLoss`) and
-  **conformal intervals** for every model, **overlaid** on the same chart (filled band vs dashed lines)
+  **conformal intervals** for every model, **overlaid** on the same chart as soft shaded bands
 - Backtest coverage of each interval type vs its promised level
 
 **Go further**
@@ -135,8 +167,8 @@ Run the test: `python tests/test_conformal.py`
 ### AI assistant (optional)
 
 No key is stored in the app or on the server. In the **AI Assistant** tab, pick a provider, paste your
-API key, click **Connect**, then choose a model from the list your key can use. The key stays only in your
-browser session (never saved or logged) until you click **Forget key** or close the tab, and usage is
+API key, click **Connect**, then choose a model from the list your key can use. The key is held only in memory
+for your own session (never saved or logged) until you click **Forget key** or close the tab, and usage is
 billed to your account with that provider. Everything else in the app works without a key.
 
 ## Deploy on Streamlit Community Cloud
