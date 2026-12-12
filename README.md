@@ -14,8 +14,8 @@ rolling-origin backtests, three horizon strategies, prediction intervals and an 
 ## For the grader (Track 2: Advanced Nixtla App)
 
 **Where the template's modules went.** The course template
-(`Lectures and codes/miscellaneous/nixtla/full_pipeline/`) has one module per Nixtla library and a
-`streamlit_app.py` user interface. This app keeps that structure and extends it; the files are renamed and
+(`Lectures and codes/miscellaneous/nixtla/` in the course repo) has one module per Nixtla library (in
+`full_pipeline/`) and a `streamlit_app.py` user interface. This app keeps that structure and extends it; the files are renamed and
 grouped into folders as the project grew:
 
 | Course template | This app | What was added |
