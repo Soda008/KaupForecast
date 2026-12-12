@@ -15,7 +15,7 @@ import streamlit as st
 
 from src import config_io
 from src.data_loader import DataError, numeric_columns
-from src.settings import FREQUENCIES, SAMPLE_DATASETS
+from src.settings import FREQUENCIES
 from ui import data_source, state
 from ui.tooltips import TIPS
 
@@ -24,16 +24,28 @@ PICK = "dataset_pick"
 
 
 def _picked() -> None:
-    value = st.session_state[PICK]
-    if value in SAMPLE_DATASETS:
-        data_source.choose_sample(value)
-    # else: the upload entry, which is already the current choice
+    picked = data_source.options().get(st.session_state[PICK])
+    if picked is not None:
+        st.session_state[data_source.CHOICE] = picked
+
+
+def _upload_list() -> None:
+    """This session's uploads, each with a button to take it off the Dataset list."""
+    names = list(data_source.uploads())
+    if not names:
+        return
+    st.caption("Your uploads (kept until you delete them or close the page)")
+    for name in names:
+        left, right = st.columns([5, 1], vertical_alignment="center")
+        left.markdown(f"📄 {name}")
+        right.button("🗑", key=f"del_upload_{name}", on_click=data_source.delete_upload, args=(name,),
+                     help=TIPS["delete_upload"])
 
 
 def render() -> dict:
     """Draw the bar. Returns {"dataset", "columns", "save", "info", "hint"}; dataset is None if the data can't be read."""
     choice = data_source.chosen()
-    options = list(SAMPLE_DATASETS) + ([data_source.upload_label(choice)] if choice["kind"] == "upload" else [])
+    options = list(data_source.options())
     st.session_state[PICK] = data_source.label(choice)  # keep the picker in step with the current choice
 
     c = st.columns([3.4, 1, 1, 1.25, 1], vertical_alignment="bottom")
@@ -42,7 +54,9 @@ def render() -> dict:
         st.file_uploader("CSV file", type=["csv"], key="csv_upload", on_change=data_source.store_upload,
                          args=("csv_upload",),
                          help="One date column and one numeric column. Add a series-id column "
-                              "(e.g. 'team', 'store') to forecast many series at once.")
+                              "(e.g. 'team', 'store') to forecast many series at once. Each upload is "
+                              "added to the Dataset list.")
+        _upload_list()
     columns = c[2].popover("🧩 Columns", width="stretch", help=TIPS["columns"])
     save = c[3].popover("💾 Save / load", width="stretch", help=TIPS["save_popover"])
     with c[4].popover("⚙ Settings", width="stretch", help=TIPS["settings"]):

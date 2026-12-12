@@ -49,3 +49,6 @@ def _upload_card() -> None:
                "forecast many series at once.")
     st.file_uploader("Upload a CSV", type=["csv"], key="start_upload", on_change=data_source.store_upload,
                      args=("start_upload",), help=TIPS["upload"], label_visibility="collapsed")
+    for name in data_source.uploads():  # earlier uploads this session
+        st.button(f"📄 {name}", key=f"open_upload_{name}", on_click=data_source.choose_upload, args=(name,),
+                  width="stretch", help=TIPS["open_upload"])

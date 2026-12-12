@@ -7,6 +7,8 @@ TIPS = {
     # start screen + top bar
     "pick_sample": "Opens the app with this real time series loaded, ready to forecast.",
     "upload": "Loads your own time series from a CSV so you can forecast it.",
+    "open_upload": "Opens the app with this uploaded time series loaded, ready to forecast.",
+    "delete_upload": "Takes this upload off the Dataset list (only for this session; your file is untouched).",
     "returning": "Skips the start screen and step-by-step hints; remembered in this page's link, so bookmark it.",
     "dataset": "Chooses which time series to forecast.",
     "columns": "Sets which columns hold the dates and values, and how often the data is recorded.",

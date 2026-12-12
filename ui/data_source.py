@@ -3,8 +3,9 @@ Which data is loaded (a sample or an uploaded CSV) and whether the visitor
 said "I've been here before".
 
 The choice lives in session_state rather than in a widget, so it survives the
-start screen disappearing and the upload widget moving between screens. An
-upload is kept as bytes for the same reason.
+start screen disappearing and the upload widget moving between screens. Every
+upload is kept as bytes in session_state for the same reason, so all of them
+stay in the Dataset list until deleted (or the page is closed/refreshed).
 """
 
 import io
@@ -16,6 +17,7 @@ from src import data_loader
 from src.settings import SAMPLE_DATASETS
 
 CHOICE = "data_choice"
+UPLOADS = "uploads"
 RETURNING = "returning"  # toggle key, also the URL query parameter (?returning=true)
 FIRST_SAMPLE = next(iter(SAMPLE_DATASETS))
 
@@ -41,19 +43,48 @@ def choose_sample(name: str) -> None:
     st.session_state[CHOICE] = {"kind": "sample", "name": name}
 
 
+def uploads() -> dict[str, bytes]:
+    """Every CSV uploaded this session, by file name (oldest first). Kept until deleted or the page closes."""
+    return st.session_state.setdefault(UPLOADS, {})
+
+
+def choose_upload(name: str) -> None:
+    st.session_state[CHOICE] = {"kind": "upload", "name": name}
+
+
 def store_upload(widget_key: str) -> None:
-    """Callback for a file uploader: keep the file's bytes and select it."""
+    """Callback for a file uploader: add the file to the list (same name = newer copy) and select it."""
     file = st.session_state.get(widget_key)
     if file is not None:
-        st.session_state[CHOICE] = {"kind": "upload", "name": file.name, "bytes": file.getvalue()}
+        uploads()[file.name] = file.getvalue()
+        choose_upload(file.name)
 
 
-def upload_label(choice: dict) -> str:
-    return f"📄 {choice['name']} (your upload)"
+def delete_upload(name: str) -> None:
+    """Remove an upload from the list. If it was loaded, switch to the newest other upload, else the first sample."""
+    uploads().pop(name, None)
+    choice = chosen()
+    if choice and choice["kind"] == "upload" and choice["name"] == name:
+        rest = list(uploads())
+        if rest:
+            choose_upload(rest[-1])
+        else:
+            choose_sample(FIRST_SAMPLE)
+
+
+def upload_label(name: str) -> str:
+    return f"📄 {name} (your upload)"
+
+
+def options() -> dict[str, dict]:
+    """Dataset-picker entries: label -> choice. Samples first, then this session's uploads."""
+    out = {n: {"kind": "sample", "name": n} for n in SAMPLE_DATASETS}
+    out.update({upload_label(n): {"kind": "upload", "name": n} for n in uploads()})
+    return out
 
 
 def label(choice: dict) -> str:
-    return choice["name"] if choice["kind"] == "sample" else upload_label(choice)
+    return choice["name"] if choice["kind"] == "sample" else upload_label(choice["name"])
 
 
 def load(choice: dict) -> dict:
@@ -65,7 +96,7 @@ def load(choice: dict) -> dict:
         raw, meta = data_loader.load_sample(choice["name"])
         return {"raw": raw, "guess": (meta["date_col"], meta["value_col"], meta.get("id_col")),
                 "description": meta["description"], "file": f"data/{meta['file']}", "name": choice["name"]}
-    raw = data_loader.read_csv(io.BytesIO(choice["bytes"]))
+    raw = data_loader.read_csv(io.BytesIO(uploads()[choice["name"]]))
     guess_date = data_loader.guess_date_column(raw)
     if guess_date is None:
         raise data_loader.DataError("No column in this file looks like dates. A time series needs a "
